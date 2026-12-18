@@ -19,7 +19,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  const networkFirst = /\\.(?:html|js)$/i.test(url.pathname) || url.pathname.endsWith('/');
+  const networkFirst = /\.(?:html|js)$/i.test(url.pathname) || url.pathname.endsWith('/');
   if (networkFirst) {
     event.respondWith(fetch(request).then(response => {
       if (response.ok) caches.open(CACHE).then(cache => cache.put(request, response.clone()));
