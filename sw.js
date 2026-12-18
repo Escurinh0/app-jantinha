@@ -1,4 +1,4 @@
-const CACHE = 'jantinha-quintal-v14-notifications';
+const CACHE = 'jantinha-quintal-v15-webpush';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
@@ -32,11 +32,15 @@ self.addEventListener('notificationclick', event => {
 self.addEventListener('push', event => {
   let payload={};
   try{payload=event.data?.json()||{};}catch(error){try{payload={body:event.data?.text()||''};}catch(readError){payload={};}}
+  const scope=self.registration.scope;
+  let destination;
+  try{const requested=new URL(payload.data?.url||payload.url||'./cozinha.html',scope);destination=requested.origin===self.location.origin&&requested.href.startsWith(scope)?requested.href:new URL('./cozinha.html',scope).href;}
+  catch(error){destination=new URL('./cozinha.html',scope).href;}
   const options={
     body:String(payload.body||payload.message||'Há um novo aviso da equipe.'),
-    icon:'./assets/icon-192.png?v=logo2',badge:'./assets/icon-192.png?v=logo2',
+    icon:payload.icon||'./assets/icon-192.png?v=logo2',badge:payload.badge||'./assets/icon-192.png?v=logo2',
     vibrate:[200,100,200],tag:String(payload.tag||`jantinha-push-${Date.now()}`),renotify:true,
-    data:{url:payload.data?.url||payload.url||'./cozinha.html'}
+    data:{url:destination}
   };
   event.waitUntil(self.registration.showNotification(String(payload.title||'Jantinha do Quintal'),options));
 });
@@ -58,3 +62,4 @@ self.addEventListener('fetch', event => {
     return response;
   })));
 });
+

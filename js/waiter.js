@@ -113,9 +113,9 @@
   }
   function notifyNewOrder(order){
     if(active!==Number(order.table)||panel.classList.contains('hidden'))unreadTables.add(Number(order.table));
-    pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`waiter-order-${orderKey(order)}`,url:'./garcom.html'});
+    pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`order-new-waiter-${orderKey(order)}`,url:'./garcom.html'});
   }
-  function notifyReadyOrder(order){pendingReadyAlerts.push(order);renderAlerts();renderTables();playReadyOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Pedido pronto — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`waiter-ready-${orderKey(order)}`,url:'./garcom.html'});}
+  function notifyReadyOrder(order){pendingReadyAlerts.push(order);renderAlerts();renderTables();playReadyOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Pedido pronto — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`order-ready-${orderKey(order)}`,url:'./garcom.html'});}
   function syncSoundToggle(){
     soundToggle.textContent=soundEnabled?'🔔 Alertas ligados':'Ativar som e notificações';
     soundToggle.classList.toggle('button-primary',soundEnabled);
@@ -243,16 +243,24 @@
     soundEnabled=!soundEnabled;notificationsEnabled=soundEnabled;
     try{localStorage.setItem(soundKey,String(soundEnabled));localStorage.setItem(notificationKey,String(notificationsEnabled));}catch(error){}
     notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
-    if(!soundEnabled){setAlertHint('Alertas sonoros e notificações desativados.');return;}
-    const permissionPromise=notifications?.enableNotifications(notificationKey);registerAudioUnlock();await unlockAudio();playNewOrderSignal();
+    if(!soundEnabled){const removed=await notifications?.disablePush?.('waiter');setAlertHint(removed?.ok===false?`Alertas desligados; não foi possível remover a inscrição: ${removed.reason}`:'Alertas sonoros e notificações desativados.');return;}
+    const permissionPromise=notifications?.enableNotifications(notificationKey,'waiter');registerAudioUnlock();await unlockAudio();playNewOrderSignal();
     const result=await permissionPromise;showAlertPermission(result?.permission||'unsupported');
+    if(result?.permission==='granted'&&result.push?.ok)setAlertHint('Alertas ativos e inscrição Web Push sincronizada.');
+    else if(result?.permission==='granted'&&result.push?.reason&&result.push.reason!=='not-authenticated')setAlertHint(`Som ativo. Não foi possível ativar o Web Push: ${result.push.reason}`);
   });
   testAlert.addEventListener('click',async()=>{
     soundEnabled=true;notificationsEnabled=true;
     try{localStorage.setItem(soundKey,'true');localStorage.setItem(notificationKey,'true');}catch(error){}
-    const permissionPromise=notifications?.enableNotifications(notificationKey);syncSoundToggle();registerAudioUnlock();await unlockAudio();playNewOrderSignal();
-    const result=await permissionPromise;const shown=await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Garçom',body:'Som, vibração e notificação estão prontos.',tag:`waiter-test-${Date.now()}`,url:'./garcom.html'});
-    showAlertPermission(result?.permission||'unsupported');if(shown===false&&result?.permission==='granted')setAlertHint('Notificação de teste não foi exibida neste navegador.');
+    const permissionPromise=notifications?.enableNotifications(notificationKey,'waiter');syncSoundToggle();registerAudioUnlock();await unlockAudio();playNewOrderSignal();
+    const result=await permissionPromise,push=await notifications?.testPush?.('waiter');
+    if(push?.ok&&Number(push.sent)>0)setAlertHint(`Push enviado ao servidor (${push.sent} sucesso, ${push.failed||0} falhas) — bloqueie a tela ou aguarde 2s.`);
+    else{
+      await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Garçom',body:'Som, vibração e notificação local estão prontos.',tag:`waiter-test-${Date.now()}`,url:'./garcom.html'});
+      if(push?.attempted)setAlertHint(`Push Web falhou: ${push.reason||push.error||'nenhum envio confirmado'}. Alerta local testado.`);
+      else setAlertHint('Alerta local testado. Web Push remoto indisponível neste modo ou sem inscrição.');
+    }
+    if(result?.permission==='default'||result?.permission==='denied'||result?.permission==='unsupported')showAlertPermission(result.permission);
   });
   wakeToggle.addEventListener('click',()=>wakeLock?.set(!wakeLock.enabled));
   if(soundEnabled)registerAudioUnlock();
@@ -341,3 +349,4 @@
   if(soundEnabled){registerAudioUnlock();showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');}
   syncSoundToggle();renderTables();renderOrders();renderSlider();renderAlerts();
 })();
+

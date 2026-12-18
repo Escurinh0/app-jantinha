@@ -79,7 +79,7 @@
     try{if(typeof navigator.vibrate==='function')navigator.vibrate([200,100,200]);}catch(error){}
   }
   function orderSummary(order){const items=(order.items||[]).map(item=>`${item.qty}× ${item.name||'Item'}`);return items.length>2?`${items.slice(0,2).join(', ')} +${items.length-2} itens`:items.join(', ')||'Itens do pedido';}
-  function notifyNativeOrder(order){notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:orderSummary(order),tag:`kitchen-order-${orderKey(order)}`,url:'./cozinha.html'});}
+  function notifyNativeOrder(order){notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:orderSummary(order),tag:`order-new-kitchen-${orderKey(order)}`,url:'./cozinha.html'});}
   function updateWakeButton(state){wakeToggle.textContent=`Manter tela acesa: ${!state.available||state.failed?'Indisponível':state.enabled?'Ligado':'Desligado'}`;wakeToggle.classList.toggle('button-primary',state.enabled&&!state.failed);if(state.failed)setSoundHint('A opção de tela ativa não está disponível neste aparelho.');}
   const wakeLock=notifications?.createWakeLock(wakeKey,updateWakeButton);
   if(soundEnabled)registerAudioUnlock();
@@ -117,6 +117,7 @@
     const button=event.target.closest('[data-sector]');if(!button)return;
     const next=button.dataset.sector;if(!filterOptions.includes(next))return;
     sector=next;try{localStorage.setItem(filterKey,sector);}catch(error){}
+    notifications?.updateSectorFilter?.(sector);
     const notice=document.querySelector('#kdsNewOrderNotice');if(notice)notice.hidden=true;
     render();
   });
@@ -124,17 +125,25 @@
     soundEnabled=!soundEnabled;notificationsEnabled=soundEnabled;
     try{localStorage.setItem(soundKey,String(soundEnabled));localStorage.setItem(notificationKey,String(notificationsEnabled));}catch(error){}
     notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
-    if(!soundEnabled){setSoundHint('Alertas sonoros e notificações desativados.');return;}
-    const permissionPromise=notifications?.enableNotifications(notificationKey);
+    if(!soundEnabled){const removed=await notifications?.disablePush?.('kitchen');setSoundHint(removed?.ok===false?`Alertas desligados; não foi possível remover a inscrição: ${removed.reason}`:'Alertas sonoros e notificações desativados.');return;}
+    const permissionPromise=notifications?.enableNotifications(notificationKey,'kitchen',sector);
     registerAudioUnlock();const unlocked=await unlockAudio();if(unlocked)beep();
     const result=await permissionPromise;showPermissionHint(result?.permission||'unsupported');
+    if(result?.permission==='granted'&&result.push?.ok)setSoundHint('Alertas ativos e inscrição Web Push sincronizada para o setor selecionado.');
+    else if(result?.permission==='granted'&&result.push?.reason&&result.push.reason!=='not-authenticated')setSoundHint(`Som ativo. Não foi possível ativar o Web Push: ${result.push.reason}`);
   });
   alertTest.addEventListener('click',async()=>{
     soundEnabled=true;notificationsEnabled=true;
     try{localStorage.setItem(soundKey,'true');localStorage.setItem(notificationKey,'true');}catch(error){}
-    const permissionPromise=notifications?.enableNotifications(notificationKey);syncSoundToggle();registerAudioUnlock();await unlockAudio();beep(true);
-    const result=await permissionPromise;const shown=await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Cozinha',body:'Som, vibração e notificação estão prontos.',tag:`kitchen-test-${Date.now()}`,url:'./cozinha.html'});
-    showPermissionHint(result?.permission||'unsupported');if(shown===false&&result?.permission==='granted')setSoundHint('Notificação de teste não foi exibida neste navegador.');
+    const permissionPromise=notifications?.enableNotifications(notificationKey,'kitchen',sector);syncSoundToggle();registerAudioUnlock();await unlockAudio();beep(true);
+    const result=await permissionPromise,push=await notifications?.testPush?.('kitchen');
+    if(push?.ok&&Number(push.sent)>0)setSoundHint(`Push enviado ao servidor (${push.sent} sucesso, ${push.failed||0} falhas) — bloqueie a tela ou aguarde 2s.`);
+    else{
+      await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Cozinha',body:'Som, vibração e notificação local estão prontos.',tag:`kitchen-test-${Date.now()}`,url:'./cozinha.html'});
+      if(push?.attempted)setSoundHint(`Push Web falhou: ${push.reason||push.error||'nenhum envio confirmado'}. Alerta local testado.`);
+      else setSoundHint('Alerta local testado. Web Push remoto indisponível neste modo ou sem inscrição.');
+    }
+    if(result?.permission==='default'||result?.permission==='denied'||result?.permission==='unsupported')showPermissionHint(result.permission);
   });
   wakeToggle.addEventListener('click',()=>wakeLock?.set(!wakeLock.enabled));
   board.addEventListener('click',async event=>{
@@ -164,6 +173,8 @@
     render();
   }
   S.onChange(checkNew);checkNew();S.clearStartupOrderEvents?.();
+  notifications?.updateSectorFilter?.(sector);
   setInterval(()=>{document.querySelectorAll('[data-timer]').forEach(element=>{const order=S.getOrders().find(item=>item.id===element.dataset.timer);if(order){element.textContent=J.timeAgo(order.createdAt);element.closest('.ticket').classList.toggle('late',(Date.now()-new Date(order.createdAt).getTime())/60000>15);}});},10000);
   render();
 })();
+

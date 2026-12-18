@@ -21,7 +21,7 @@
   function setRole(value){
     currentRole=value;
     if(value)document.body.dataset.role=value;else delete document.body.dataset.role;
-    updateTeamTabs();roleListeners.forEach(listener=>listener(value));
+    updateTeamTabs();roleListeners.forEach(listener=>listener(value));window.JantinhaNotifications?.handleRoleChange?.(value);
   }
   window.JantinhaAuth={
     getRole(){return currentRole;},
@@ -40,6 +40,7 @@
   async function signOut(){
     if(headerSignOut)headerSignOut.disabled=true;
     showGate('Saindo da sessão…');
+    await window.JantinhaNotifications?.removeOnSignOut?.();
     const result=await S.signOut();if(headerSignOut)headerSignOut.classList.add('hidden');
     pageLoaded=false;email.value='';password.value='';
     if(result?.error){showGate(`Não foi possível encerrar a sessão: ${result.error}`,'connection');return;}
@@ -83,3 +84,4 @@
   }
   start();
 })();
+
