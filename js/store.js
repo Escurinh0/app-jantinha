@@ -10,14 +10,27 @@
   const state={settings:{...defaults.settings},menu:seedMenu.map(item=>({...item})),orders:[],dailyClosings:[]};
   const config=window.JantinhaSupabaseConfig;
   let mode='local',client=null,activeRole=null,remoteChannel=null;
+  let captureStartupOrderEvents=true;
+  const startupOrderEvents=new Map();
   const clientId=(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2));
   let localChannel=null;
 
   function read(key,fallback){try{const value=localStorage.getItem(PREFIX+key);return value?JSON.parse(value):fallback}catch(e){return fallback}}
   function publish(message){if(localChannel)localChannel.postMessage(message)}
   function emit(){window.dispatchEvent(new CustomEvent('jantinha:change'))}
-  function writeLocal(key,value){localStorage.setItem(PREFIX+key,JSON.stringify(value));publish({key,value,at:Date.now(),source:clientId});emit()}
-  function initLocal(){Object.keys(defaults).forEach(key=>{if(localStorage.getItem(PREFIX+key)===null)localStorage.setItem(PREFIX+key,JSON.stringify(defaults[key]))});try{if('BroadcastChannel'in window)localChannel=new BroadcastChannel(CHANNEL)}catch(e){}if(localChannel)localChannel.addEventListener('message',event=>{if(event.data&&event.data.source!==clientId)emit()});window.addEventListener('storage',event=>{if(event.key&&event.key.startsWith(PREFIX))emit()})}
+  function recordStartupOrderEvent(eventType,row,oldRow,order){
+    if(!captureStartupOrderEvents)return;
+    const rawId=row?.id??oldRow?.id??order?.id;if(rawId===undefined||rawId===null)return;
+    const id=String(rawId),existing=startupOrderEvents.get(id);
+    const entry=existing||{id,eventType,createdByInsert:eventType==='INSERT',becameReady:false,deleted:false,order:null};
+    if(eventType==='DELETE'){entry.deleted=true;entry.order=null;}else if(order){entry.order={...order};entry.deleted=false;}
+    if(row?.status==='Pronto'&&oldRow?.status!=='Pronto'&&!order?.closedAt)entry.becameReady=true;
+    startupOrderEvents.set(id,entry);
+  }
+  let knownLocalOrders=new Map();
+  function observeLocalOrders(){const orders=read('orders',[]),current=new Map();orders.forEach(order=>{const id=String(order.id??'');if(!id)return;current.set(id,order);const previous=knownLocalOrders.get(id);if(!previous)recordStartupOrderEvent('INSERT',null,null,order);else if(previous.status!==order.status||previous.closedAt!==order.closedAt)recordStartupOrderEvent('UPDATE',{id,status:order.status,closed_at:order.closedAt},{id,status:previous.status},order);});knownLocalOrders=current;}
+  function writeLocal(key,value){localStorage.setItem(PREFIX+key,JSON.stringify(value));if(key==='orders')observeLocalOrders();publish({key,value,at:Date.now(),source:clientId});emit()}
+  function initLocal(){Object.keys(defaults).forEach(key=>{if(localStorage.getItem(PREFIX+key)===null)localStorage.setItem(PREFIX+key,JSON.stringify(defaults[key]))});knownLocalOrders=new Map(read('orders',[]).map(order=>[String(order.id??''),order]));try{if('BroadcastChannel'in window)localChannel=new BroadcastChannel(CHANNEL)}catch(e){}if(localChannel)localChannel.addEventListener('message',event=>{if(event.data&&event.data.source!==clientId){if(event.data.key==='orders')observeLocalOrders();emit()}});window.addEventListener('storage',event=>{if(event.key&&event.key.startsWith(PREFIX)){if(event.key===PREFIX+'orders')observeLocalOrders();emit()}})}
 
   function clockMinutes(value,fallback){const match=/^(\d{2}):(\d{2})$/.exec(String(value||fallback));if(!match)return clockMinutes(fallback,'00:00');const hour=Number(match[1]),minute=Number(match[2]);return hour<=23&&minute<=59?hour*60+minute:clockMinutes(fallback,'00:00');}
   function businessDate(isoString,cutoffTime,openTime){
@@ -47,7 +60,7 @@
     if(settingsRow)state.settings=settingsFromRow(settingsRow);
     state.menu=menuRows.map(menuFromRow);
   }
-  async function fetchOrders(){const result=await client.from('orders').select('*').order('created_at',{ascending:true});state.orders=(ensureNoError(result)||[]).map(orderFromRow);sortOrders();}
+  async function fetchOrders(){const result=await client.from('orders').select('*').order('created_at',{ascending:true});const fetched=(ensureNoError(result)||[]).map(orderFromRow),merged=new Map(fetched.map(order=>[String(order.id),order]));startupOrderEvents.forEach(event=>{if(event.deleted)merged.delete(event.id);else if(event.order)merged.set(event.id,{...event.order});});state.orders=[...merged.values()];sortOrders();}
   async function fetchClosings(){const result=await client.from('daily_closings').select('*').order('business_date',{ascending:false});state.dailyClosings=(ensureNoError(result)||[]).map(closingFromRow);sortClosings();}
   function applyRealtime(table,payload){
     const event=payload.eventType,newRow=payload.new,oldRow=payload.old;
@@ -60,8 +73,9 @@
       state.menu.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
     }else if(table==='orders'){
       const id=(event==='DELETE'?oldRow:newRow)?.id;if(!id)return;
-      const at=state.orders.findIndex(order=>order.id===id);
-      if(event==='DELETE'){if(at>=0)state.orders.splice(at,1)}else if(newRow){const order=orderFromRow(newRow);if(at>=0)state.orders[at]=order;else state.orders.push(order)}sortOrders();
+      const order=newRow?orderFromRow(newRow):null;recordStartupOrderEvent(event,newRow,oldRow,order);
+      const at=state.orders.findIndex(entry=>String(entry.id)===String(id));
+      if(event==='DELETE'){if(at>=0)state.orders.splice(at,1)}else if(order){if(at>=0)state.orders[at]=order;else state.orders.push(order)}sortOrders();
     }else if(table==='daily_closings'){
       const row=event==='DELETE'?oldRow:newRow;if(!row)return;const date=row.business_date,at=state.dailyClosings.findIndex(item=>item.businessDate===date);
       if(event==='DELETE'){if(at>=0)state.dailyClosings.splice(at,1)}else{const closing=closingFromRow(row);if(at>=0)state.dailyClosings[at]=closing;else state.dailyClosings.push(closing)}sortClosings();
@@ -70,10 +84,14 @@
   }
   function subscribe(tables){
     if(remoteChannel){client.removeChannel(remoteChannel);remoteChannel=null;}
-    if(!tables.length)return;
+    if(!tables.length)return Promise.resolve();
     let channel=client.channel(`jantinha-${activeRole||'public'}-${Date.now()}`);
     tables.forEach(table=>{channel=channel.on('postgres_changes',{event:'*',schema:'public',table},payload=>applyRealtime(table,payload))});
-    remoteChannel=channel.subscribe(status=>{if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')console.info('Supabase Realtime reconectando:',status)});
+    return new Promise(resolve=>{
+      let settled=false;const finish=()=>{if(settled)return;settled=true;clearTimeout(timeout);resolve();};
+      const timeout=setTimeout(finish,4000);
+      remoteChannel=channel.subscribe(status=>{if(status==='SUBSCRIBED')finish();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){console.info('Supabase Realtime reconectando:',status);setTimeout(finish,900);}});
+    });
   }
   function isPublicMenuPage(){const path=location.pathname;return path.endsWith('/index.html')||path.endsWith('/')||path==='/';}
   let ready;
@@ -93,16 +111,18 @@
     getSettings(){if(mode==='local')return {...defaults.settings,...read('settings',defaults.settings)};return {...defaults.settings,...state.settings,logo:state.settings.logo||'assets/logo.jpg',pin:undefined};},
     getMenu(){if(mode==='local')return read('menu',seedMenu).map(item=>({trackStock:false,stockQty:null,dailyStock:null,lowStockAlert:5,...item}));return state.menu.map(item=>({...item}));},
     getOrders(){return mode==='local'?read('orders',[]):state.orders.map(order=>({...order}));},
+    getStartupOrderEvents(){return [...startupOrderEvents.values()].map(event=>({...event,order:event.order?{...event.order,items:(event.order.items||[]).map(item=>({...item}))}:null}));},
+    clearStartupOrderEvents(){startupOrderEvents.clear();captureStartupOrderEvents=false;},
     getDailyClosings(){return mode==='local'?read('dailyClosings',[]).slice().sort((a,b)=>b.businessDate.localeCompare(a.businessDate)):state.dailyClosings.map(item=>({...item}));},
     onChange(fn){window.addEventListener('jantinha:change',fn);return()=>window.removeEventListener('jantinha:change',fn);},
     async activateTeam(role){
       await ready;if(mode!=='supabase')return {ok:true};if(!client)return asError(new Error('Supabase não está disponível.'));
       activeRole=role;
       try{
-        await fetchSettingsAndMenu();await fetchOrders();
         const tables=['settings','menu','orders'];
-        if(role==='admin'){await fetchClosings();tables.push('daily_closings');}
-        subscribe(tables);emit();
+        if(role==='admin')tables.push('daily_closings');
+        startupOrderEvents.clear();captureStartupOrderEvents=role==='waiter'||role==='kitchen';
+        await subscribe(tables);await fetchSettingsAndMenu();if(role==='admin')await fetchClosings();await fetchOrders();emit();
         if(role==='admin')await this.ensureAutoCloseDay();
         return {ok:true};
       }catch(error){return asError(error);}

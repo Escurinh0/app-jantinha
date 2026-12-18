@@ -9,19 +9,24 @@
   const toast=document.querySelector('#waiterToast');
   const alertsBox=document.querySelector('#waiterAlerts');
   const soundToggle=document.querySelector('#waiterSoundToggle');
-  const soundKey='jantinha:waiter:sound';
+  const testAlert=document.querySelector('#waiterTestAlert'),alertHint=document.querySelector('#waiterAlertHint'),wakeToggle=document.querySelector('#waiterWakeLock');
+  const soundKey='jantinha:waiter:sound',notificationKey='jantinha:waiter:notifications',wakeKey='jantinha:waiter:wake',notifications=window.JantinhaNotifications;
   const seenOrderIds=new Set(),seenReadyOrderIds=new Set();
   const unreadTables=new Set();
-  const pendingAlerts=[],pendingReadyAlerts=[],updatingOrderIds=new Set();
-  let soundEnabled=false;
-  try{soundEnabled=localStorage.getItem(soundKey)==='true';}catch(e){}
+  const pendingAlerts=[],pendingReadyAlerts=[],updatingOrderIds=new Set(),deferredNewOrderIds=new Set();
+  const pageStartedAt=performance.timeOrigin||performance.timing?.navigationStart||Date.now();
+  const startupEvents=S.getStartupOrderEvents?.()||[],startupInsertedIds=new Set(startupEvents.filter(event=>event.createdByInsert&&!event.deleted).map(event=>String(event.id))),startupReadyIds=new Set(startupEvents.filter(event=>event.becameReady&&!event.deleted).map(event=>String(event.id)));
+  let soundEnabled=false,notificationsEnabled=false;
+  try{soundEnabled=localStorage.getItem(soundKey)==='true';notificationsEnabled=localStorage.getItem(notificationKey)==='true';}catch(e){}
   let active=null,cart={},progress=0,dragging=false,dragOffset=0,snapshot=null,paymentInProgress=false,toastTimer=null,audioContext=null,creatingOwnOrder=false;
+  function orderKey(order){return String(order?.id??'');}
 
   function hydrateSeenOrderSets(orders=S.getOrders()){
     seenOrderIds.clear();seenReadyOrderIds.clear();
     orders.forEach(order=>{
-      seenOrderIds.add(order.id);
-      if(order.status==='Pronto'&&!order.closedAt)seenReadyOrderIds.add(order.id);
+      const id=orderKey(order),created=Date.parse(order.createdAt),recent=Number.isFinite(created)&&created>=pageStartedAt-2500;
+      if(!startupInsertedIds.has(id)&&!recent)seenOrderIds.add(id);
+      if(order.status==='Pronto'&&!order.closedAt&&!startupReadyIds.has(id)&&!recent)seenReadyOrderIds.add(id);
     });
   }
   hydrateSeenOrderSets();
@@ -70,28 +75,31 @@
     for(let i=pendingAlerts.length-1;i>=0;i--)if(Number(pendingAlerts[i].table)===Number(table))pendingAlerts.splice(i,1);
     renderAlerts();
   }
+  function setAlertHint(text){if(alertHint)alertHint.textContent=text;}
+  async function unlockAudio(){
+    if(!soundEnabled)return false;
+    try{const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return false;audioContext??=new AudioContextClass();if(audioContext.state==='suspended')await audioContext.resume();if(audioContext.state==='running'){['pointerdown','touchstart','click'].forEach(type=>document.removeEventListener(type,handleAudioUnlock,true));showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');return true;}}
+    catch(error){}
+    return false;
+  }
+  function handleAudioUnlock(){unlockAudio();}
+  function registerAudioUnlock(){if(soundEnabled)['pointerdown','touchstart','click'].forEach(type=>document.addEventListener(type,handleAudioUnlock,{once:true,capture:true,passive:true}));}
   function playNewOrderSignal(){
     if(!soundEnabled)return;
     try{
-      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-      if(AudioContextClass){
-        audioContext??=new AudioContextClass();
-        if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+      if(audioContext?.state==='running'){
         const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;
         oscillator.type='sine';oscillator.frequency.setValueAtTime(880,now);
         gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.16,now+.015);gain.gain.exponentialRampToValueAtTime(.0001,now+.22);
         oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+.23);
-      }
+      }else showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
     }catch(e){}
     try{if(typeof navigator.vibrate==='function')navigator.vibrate([120,60,120]);}catch(e){}
   }
   function playReadyOrderSignal(){
     if(!soundEnabled)return;
     try{
-      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-      if(AudioContextClass){
-        audioContext??=new AudioContextClass();
-        if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+      if(audioContext?.state==='running'){
         const now=audioContext.currentTime;
         [[660,0],[990,.19]].forEach(([frequency,offset])=>{
           const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),start=now+offset;
@@ -99,19 +107,29 @@
           gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.18,start+.012);gain.gain.exponentialRampToValueAtTime(.0001,start+.16);
           oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(start);oscillator.stop(start+.17);
         });
-      }
+      }else showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
     }catch(e){}
     try{if(typeof navigator.vibrate==='function')navigator.vibrate([180,80,180]);}catch(e){}
   }
   function notifyNewOrder(order){
     if(active!==Number(order.table)||panel.classList.contains('hidden'))unreadTables.add(Number(order.table));
-    pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();
+    pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`waiter-order-${orderKey(order)}`,url:'./garcom.html'});
   }
-  function notifyReadyOrder(order){pendingReadyAlerts.push(order);renderAlerts();renderTables();playReadyOrderSignal();}
+  function notifyReadyOrder(order){pendingReadyAlerts.push(order);renderAlerts();renderTables();playReadyOrderSignal();notifications?.show({enabledKey:notificationKey,title:`Pedido pronto — Mesa ${order.table}`,body:readyOrderSummary(order),tag:`waiter-ready-${orderKey(order)}`,url:'./garcom.html'});}
   function syncSoundToggle(){
-    soundToggle.textContent=`Alertas sonoros: ${soundEnabled?'Ligado':'Desligado'}`;
+    soundToggle.textContent=soundEnabled?'🔔 Alertas ligados':'Ativar som e notificações';
+    soundToggle.classList.toggle('button-primary',soundEnabled);
     soundToggle.setAttribute('aria-pressed',String(soundEnabled));
   }
+  function showAlertPermission(permission){
+    if(permission==='denied')setAlertHint('Som ativo. Notificações bloqueadas nas configurações do navegador/app.');
+    else if(permission==='unsupported')setAlertHint('Som ativo. Este navegador não oferece notificações nativas.');
+    else if(permission==='default'&&soundEnabled&&notificationsEnabled)setAlertHint('Som ativo. Permita notificações para receber avisos do sistema.');
+    else if(soundEnabled&&(!audioContext||audioContext.state!=='running'))setAlertHint('Som ativado — toque na tela para liberar o áudio.');
+    else setAlertHint(soundEnabled?'O som e as notificações estão ativos.':'Ative os alertas para ouvir e receber notificações de pedidos.');
+  }
+  function updateWakeButton(state){wakeToggle.textContent=`Manter tela acesa: ${!state.available||state.failed?'Indisponível':state.enabled?'Ligado':'Desligado'}`;wakeToggle.classList.toggle('button-primary',state.enabled&&!state.failed);if(state.failed)setAlertHint('A opção de tela ativa não está disponível neste aparelho.');}
+  const wakeLock=notifications?.createWakeLock(wakeKey,updateWakeButton);
   function renderQuickMenu(){
     menu.innerHTML=S.getMenu().map(i=>{
       const controlled=i.trackStock===true,remaining=Number.isInteger(i.stockQty)?i.stockQty:0;
@@ -221,7 +239,23 @@
     const button=event.target.closest('[data-alert-order]');if(button)showTable(Number(button.dataset.table));
   });
   ordersBox.addEventListener('click',event=>{const button=event.target.closest('[data-mark-delivered]');if(button)markOrderDelivered(button.dataset.markDelivered,button);});
-  soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;try{localStorage.setItem(soundKey,String(soundEnabled));}catch(e){}syncSoundToggle();if(soundEnabled)playNewOrderSignal();});
+  soundToggle.addEventListener('click',async()=>{
+    soundEnabled=!soundEnabled;notificationsEnabled=soundEnabled;
+    try{localStorage.setItem(soundKey,String(soundEnabled));localStorage.setItem(notificationKey,String(notificationsEnabled));}catch(error){}
+    notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
+    if(!soundEnabled){setAlertHint('Alertas sonoros e notificações desativados.');return;}
+    const permissionPromise=notifications?.enableNotifications(notificationKey);registerAudioUnlock();await unlockAudio();playNewOrderSignal();
+    const result=await permissionPromise;showAlertPermission(result?.permission||'unsupported');
+  });
+  testAlert.addEventListener('click',async()=>{
+    soundEnabled=true;notificationsEnabled=true;
+    try{localStorage.setItem(soundKey,'true');localStorage.setItem(notificationKey,'true');}catch(error){}
+    const permissionPromise=notifications?.enableNotifications(notificationKey);syncSoundToggle();registerAudioUnlock();await unlockAudio();playNewOrderSignal();
+    const result=await permissionPromise;const shown=await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Garçom',body:'Som, vibração e notificação estão prontos.',tag:`waiter-test-${Date.now()}`,url:'./garcom.html'});
+    showAlertPermission(result?.permission||'unsupported');if(shown===false&&result?.permission==='granted')setAlertHint('Notificação de teste não foi exibida neste navegador.');
+  });
+  wakeToggle.addEventListener('click',()=>wakeLock?.set(!wakeLock.enabled));
+  if(soundEnabled)registerAudioUnlock();
   document.querySelector('#closeTablePanel').addEventListener('click',()=>panel.classList.add('hidden'));
   menu.addEventListener('click',e=>{const button=e.target.closest('[data-quick]');if(button){cart[button.dataset.quick]=(cart[button.dataset.quick]||0)+1;renderQuickMenu();}});
   document.querySelector('#sendWaiterOrder').addEventListener('click',async(event)=>{
@@ -244,7 +278,8 @@
     catch(error){result={error:error?.message||'Não foi possível enviar o pedido.'};}
     finally{creatingOwnOrder=false;button.disabled=false;}
     if(result?.error){document.querySelector('#waiterFeedback').textContent=result.error;showToast(result.error);return;}
-    if(result?.id)seenOrderIds.add(result.id);
+    if(result?.id)seenOrderIds.add(String(result.id));
+    flushDeferredNewOrders(result?.id);
     cart={};renderQuickMenu();document.querySelector('#waiterNotes').value='';
     document.querySelector('#waiterFeedback').textContent='Pedido enviado para a cozinha.';renderOrders();
   });
@@ -277,21 +312,32 @@
     const button=event.target.closest('[data-payment]');if(button)completePayment(button.dataset.payment);
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.classList.contains('hidden'))closePayment();});
-  S.onChange(()=>{
+  function flushDeferredNewOrders(ownOrderId){
+    const ownKey=ownOrderId===undefined||ownOrderId===null?'':String(ownOrderId),orders=S.getOrders();
+    deferredNewOrderIds.forEach(id=>{
+      deferredNewOrderIds.delete(id);if(id===ownKey){seenOrderIds.add(id);return;}
+      const order=orders.find(item=>orderKey(item)===id);if(!order||seenOrderIds.has(id))return;
+      seenOrderIds.add(id);if(order.status!=='Cancelado'&&!order.closedAt)notifyNewOrder(order);
+    });
+  }
+  function handleStoreChange(){
     const orders=S.getOrders();
     orders.forEach(order=>{
-      if(!seenOrderIds.has(order.id)){
-        seenOrderIds.add(order.id);
-        if(!creatingOwnOrder&&order.status!=='Cancelado'&&!order.closedAt)notifyNewOrder(order);
+      const id=orderKey(order);if(!id)return;
+      if(!seenOrderIds.has(id)){
+        if(creatingOwnOrder)deferredNewOrderIds.add(id);
+        else{seenOrderIds.add(id);if(order.status!=='Cancelado'&&!order.closedAt)notifyNewOrder(order);}
       }
-      if(order.status==='Pronto'&&!order.closedAt&&!seenReadyOrderIds.has(order.id)){
-        seenReadyOrderIds.add(order.id);notifyReadyOrder(order);
+      if(order.status==='Pronto'&&!order.closedAt&&!seenReadyOrderIds.has(id)){
+        seenReadyOrderIds.add(id);notifyReadyOrder(order);
       }
     });
-    const currentById=new Map(orders.map(order=>[order.id,order]));
-    for(let i=pendingReadyAlerts.length-1;i>=0;i--){const current=currentById.get(pendingReadyAlerts[i].id);if(!current||current.status!=='Pronto'||current.closedAt)pendingReadyAlerts.splice(i,1);else pendingReadyAlerts[i]=current;}
+    const currentById=new Map(orders.map(order=>[orderKey(order),order]));
+    for(let i=pendingReadyAlerts.length-1;i>=0;i--){const current=currentById.get(orderKey(pendingReadyAlerts[i]));if(!current||current.status!=='Pronto'||current.closedAt)pendingReadyAlerts.splice(i,1);else pendingReadyAlerts[i]=current;}
     renderAlerts();
     renderTables();renderQuickMenu();if(active!==null)renderOrders();else renderSlider();
-  });
+  }
+  S.onChange(handleStoreChange);handleStoreChange();S.clearStartupOrderEvents?.();
+  if(soundEnabled){registerAudioUnlock();showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');}
   syncSoundToggle();renderTables();renderOrders();renderSlider();renderAlerts();
 })();

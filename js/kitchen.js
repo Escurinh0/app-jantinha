@@ -1,16 +1,25 @@
 (function(){
   const S=JantinhaStore,J=Jantinha,board=document.querySelector('#kdsBoard'),filters=document.querySelector('#sectorFilters');
   const filterOptions=['Todos','Churrasqueira','Cozinha','Bebidas'],filterKey='jantinha:kitchen:sector';
-  const seen=new Set(),highlightedOrderIds=new Set();
-  let sector='Todos',soundEnabled=false,audio=null,noticeTimer=null;
+  const soundKey='jantinha:kitchen:sound',notificationKey='jantinha:kitchen:notifications',wakeKey='jantinha:kitchen:wake';
+  const seen=new Set(),highlightedOrderIds=new Set(),notifications=window.JantinhaNotifications;
+  const pageStartedAt=performance.timeOrigin||performance.timing?.navigationStart||Date.now();
+  const startupEvents=S.getStartupOrderEvents?.()||[],startupInsertedIds=new Set(startupEvents.filter(event=>event.createdByInsert&&!event.deleted).map(event=>String(event.id)));
+  let sector='Todos',soundEnabled=false,notificationsEnabled=false,audio=null,noticeTimer=null;
   try{const saved=localStorage.getItem(filterKey);if(filterOptions.includes(saved))sector=saved;}catch(error){}
-  function hydrateSeen(){seen.clear();S.getOrders().forEach(order=>seen.add(order.id));}
+  try{soundEnabled=localStorage.getItem(soundKey)==='true';notificationsEnabled=localStorage.getItem(notificationKey)==='true';}catch(error){}
+  const soundToggle=document.querySelector('#soundToggle'),soundHint=document.querySelector('#soundHint'),alertTest=document.querySelector('#testKitchenAlert'),wakeToggle=document.querySelector('#kitchenWakeLock');
+  function orderKey(order){return String(order?.id??'');}
+  function hydrateSeen(){seen.clear();S.getOrders().forEach(order=>{const created=Date.parse(order.createdAt),recent=Number.isFinite(created)&&created>=pageStartedAt-2500;if(!startupInsertedIds.has(orderKey(order))&&!recent)seen.add(orderKey(order));});}
   hydrateSeen();
   function normalized(value){return String(value??'').trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
   function resolveSector(item,menuById){
     let value=String(item?.sector??'').trim();
     if(!value&&item?.id)value=String(menuById.get(item.id)?.sector??'').trim();
-    return value||'Churrasqueira/Cozinha';
+    if(!value)return '__unclassified__';
+    const key=normalized(value);
+    if(key.includes('churras')||key.includes('cozinha')||key.includes('jantinha')||key.includes('espet')||key.includes('brasa')||key.includes('bebida')||key.includes('refri')||key==='bar'||key==='copa')return value;
+    return '__unclassified__';
   }
   function sectorLabel(value){
     const key=normalized(value);
@@ -18,11 +27,13 @@
     if(key.includes('churras')||key.includes('espet')||key.includes('brasa'))return 'Churrasqueira';
     if(key.includes('cozinha')||key.includes('jantinha'))return 'Cozinha';
     if(key.includes('bebida')||key.includes('refri')||key==='bar'||key==='copa')return 'Bebidas';
+    if(!value||key==='__unclassified__')return 'Setor não informado';
     return String(value||'Churrasqueira/Cozinha').trim();
   }
   function matchesSector(item,target,menuById){
     if(target==='Todos')return true;
     const key=normalized(resolveSector(item,menuById));
+    if(key==='__unclassified__')return true;
     if(target==='Churrasqueira')return key.includes('churras')||key.includes('espet')||key.includes('brasa');
     if(target==='Cozinha')return key.includes('cozinha')||key.includes('jantinha');
     if(target==='Bebidas')return key.includes('bebida')||key.includes('bar')||key.includes('copa')||key.includes('refri');
@@ -43,10 +54,37 @@
       const count=button.querySelector('[data-sector-count]');if(count)count.textContent=String(counts[button.dataset.sector]||0);
     });
   }
-  function beep(){
-    if(!soundEnabled||!audio)return;
-    try{const now=audio.currentTime;[0,.23,.46].forEach((delay,i)=>{const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.value=[880,1046,1318][i];gain.gain.setValueAtTime(.0001,now+delay);gain.gain.exponentialRampToValueAtTime(.22,now+delay+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+delay+.18);osc.connect(gain);gain.connect(audio.destination);osc.start(now+delay);osc.stop(now+delay+.2);});}catch(error){}
+  function setSoundHint(text){if(soundHint)soundHint.textContent=text;}
+  function unlockEvents(){return ['pointerdown','touchstart','click'];}
+  async function unlockAudio(){
+    if(!soundEnabled)return false;
+    try{const AudioContextClass=window.AudioContext||window.webkitAudioContext;if(!AudioContextClass)return false;audio??=new AudioContextClass();if(audio.state==='suspended')await audio.resume();if(audio.state==='running'){unlockEvents().forEach(type=>document.removeEventListener(type,handleAudioUnlock,true));showPermissionHint(notificationsEnabled&&'Notification'in window?Notification.permission:'default');return true;}}
+    catch(error){}
+    return false;
   }
+  function handleAudioUnlock(){unlockAudio();}
+  function registerAudioUnlock(){if(!soundEnabled)return;unlockEvents().forEach(type=>document.addEventListener(type,handleAudioUnlock,{once:true,capture:true,passive:true}));}
+  function syncSoundToggle(){soundToggle.textContent=soundEnabled?'🔔 Som ativado':'Ativar som e notificações';soundToggle.classList.toggle('button-primary',soundEnabled);soundToggle.setAttribute('aria-pressed',String(soundEnabled));}
+  function showPermissionHint(permission){
+    if(permission==='denied')setSoundHint('Som ativo. Notificações bloqueadas nas configurações do navegador/app.');
+    else if(permission==='unsupported')setSoundHint('Som ativo. Este navegador não oferece notificações nativas.');
+    else if(permission==='default'&&soundEnabled&&notificationsEnabled)setSoundHint('Som ativo. Permita notificações para receber avisos do sistema.');
+    else if(soundEnabled&&(!audio||audio.state!=='running'))setSoundHint('Som ativado — toque na tela para liberar o áudio.');
+    else setSoundHint(soundEnabled?'O som e as notificações estão ativos para o setor selecionado.':'Ative os alertas para ouvir e receber notificações de pedidos.');
+  }
+  function beep(force=false){
+    if(!soundEnabled&&!force)return;
+    if(!audio||audio.state!=='running')showPermissionHint(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
+    try{if(audio?.state==='running'){const now=audio.currentTime;[0,.23,.46].forEach((delay,i)=>{const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.value=[880,1046,1318][i];gain.gain.setValueAtTime(.0001,now+delay);gain.gain.exponentialRampToValueAtTime(.22,now+delay+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+delay+.18);osc.connect(gain);gain.connect(audio.destination);osc.start(now+delay);osc.stop(now+delay+.2);});}}catch(error){}
+    try{if(typeof navigator.vibrate==='function')navigator.vibrate([200,100,200]);}catch(error){}
+  }
+  function orderSummary(order){const items=(order.items||[]).map(item=>`${item.qty}× ${item.name||'Item'}`);return items.length>2?`${items.slice(0,2).join(', ')} +${items.length-2} itens`:items.join(', ')||'Itens do pedido';}
+  function notifyNativeOrder(order){notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:orderSummary(order),tag:`kitchen-order-${orderKey(order)}`,url:'./cozinha.html'});}
+  function updateWakeButton(state){wakeToggle.textContent=`Manter tela acesa: ${!state.available||state.failed?'Indisponível':state.enabled?'Ligado':'Desligado'}`;wakeToggle.classList.toggle('button-primary',state.enabled&&!state.failed);if(state.failed)setSoundHint('A opção de tela ativa não está disponível neste aparelho.');}
+  const wakeLock=notifications?.createWakeLock(wakeKey,updateWakeButton);
+  if(soundEnabled)registerAudioUnlock();
+  syncSoundToggle();
+  showPermissionHint(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
   function showNewOrderNotice(order){
     const notice=document.querySelector('#kdsNewOrderNotice');if(!notice)return;
     notice.textContent=`Novo pedido na Mesa ${order.table} — ${J.money(order.total)}`;notice.hidden=false;
@@ -82,10 +120,23 @@
     const notice=document.querySelector('#kdsNewOrderNotice');if(notice)notice.hidden=true;
     render();
   });
-  document.querySelector('#soundToggle').addEventListener('click',async()=>{
-    try{audio??=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')await audio.resume();soundEnabled=true;document.querySelector('#soundToggle').textContent='🔔 Som da cozinha ativado';document.querySelector('#soundToggle').classList.add('button-primary');document.querySelector('#soundHint').textContent='O som tocará quando chegar um pedido do setor selecionado.';beep();}
-    catch(error){document.querySelector('#soundHint').textContent='Não foi possível ativar o áudio neste navegador.';}
+  soundToggle.addEventListener('click',async()=>{
+    soundEnabled=!soundEnabled;notificationsEnabled=soundEnabled;
+    try{localStorage.setItem(soundKey,String(soundEnabled));localStorage.setItem(notificationKey,String(notificationsEnabled));}catch(error){}
+    notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
+    if(!soundEnabled){setSoundHint('Alertas sonoros e notificações desativados.');return;}
+    const permissionPromise=notifications?.enableNotifications(notificationKey);
+    registerAudioUnlock();const unlocked=await unlockAudio();if(unlocked)beep();
+    const result=await permissionPromise;showPermissionHint(result?.permission||'unsupported');
   });
+  alertTest.addEventListener('click',async()=>{
+    soundEnabled=true;notificationsEnabled=true;
+    try{localStorage.setItem(soundKey,'true');localStorage.setItem(notificationKey,'true');}catch(error){}
+    const permissionPromise=notifications?.enableNotifications(notificationKey);syncSoundToggle();registerAudioUnlock();await unlockAudio();beep(true);
+    const result=await permissionPromise;const shown=await notifications?.show({enabledKey:notificationKey,title:'Teste de alertas — Cozinha',body:'Som, vibração e notificação estão prontos.',tag:`kitchen-test-${Date.now()}`,url:'./cozinha.html'});
+    showPermissionHint(result?.permission||'unsupported');if(shown===false&&result?.permission==='granted')setSoundHint('Notificação de teste não foi exibida neste navegador.');
+  });
+  wakeToggle.addEventListener('click',()=>wakeLock?.set(!wakeLock.enabled));
   board.addEventListener('click',async event=>{
     const button=event.target.closest('[data-next]');if(!button)return;
     const order=S.getOrders().find(item=>item.id===button.dataset.next);if(!order||order.status==='Pronto'||button.disabled)return;
@@ -103,16 +154,16 @@
   function checkNew(){
     const orders=S.getOrders(),menuById=new Map(S.getMenu().map(item=>[item.id,item]));
     orders.forEach(order=>{
-      if(seen.has(order.id))return;
-      seen.add(order.id);
+      const key=orderKey(order);if(!key||seen.has(key))return;
+      seen.add(key);
       if(order.status==='Novo'&&!order.closedAt&&(sector==='Todos'||(order.items||[]).some(item=>matchesSector(item,sector,menuById)))){
-        highlightedOrderIds.add(order.id);beep();showNewOrderNotice(order);
+        highlightedOrderIds.add(order.id);beep();showNewOrderNotice(order);notifyNativeOrder(order);
         setTimeout(()=>{highlightedOrderIds.delete(order.id);render();},5000);
       }
     });
     render();
   }
-  S.onChange(checkNew);
+  S.onChange(checkNew);checkNew();S.clearStartupOrderEvents?.();
   setInterval(()=>{document.querySelectorAll('[data-timer]').forEach(element=>{const order=S.getOrders().find(item=>item.id===element.dataset.timer);if(order){element.textContent=J.timeAgo(order.createdAt);element.closest('.ticket').classList.toggle('late',(Date.now()-new Date(order.createdAt).getTime())/60000>15);}});},10000);
   render();
 })();
