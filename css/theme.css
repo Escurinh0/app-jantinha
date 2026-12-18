@@ -121,3 +121,22 @@
 .auth-gate-message:empty{display:none}
 .auth-gate-card #authGateSignOut{margin-top:10px}
 @media(max-width:600px){.auth-gate-card{padding:21px}.team-signout{padding:6px 8px}}
+.team-install-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 10px;font-size:.78rem;white-space:nowrap}
+.team-install-button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.auth-gate-install-button{width:100%;margin:0 0 14px;min-height:44px}
+.install-app-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:#090806ed;backdrop-filter:blur(8px)}
+.install-app-dialog{position:relative;width:min(100%,460px);max-height:min(90vh,720px);overflow:auto;padding:26px;border:1px solid #5b472b;border-radius:18px;background:linear-gradient(145deg,#26221c,#191713);box-shadow:0 24px 80px #000b}
+.install-app-dialog h2{margin:4px 36px 16px 0;font-size:1.4rem;line-height:1.2}
+.install-app-close{position:absolute;top:12px;right:13px;width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:var(--surface-2);color:var(--text);font-size:1.5rem;line-height:1}
+.install-app-steps{display:grid;gap:10px;margin:0;padding-left:24px;color:var(--text)}
+.install-app-steps li{padding-left:3px}
+.install-app-warning,.install-app-note{padding:11px 12px;border:1px solid #815623;border-radius:11px;background:#3b2a18;color:#ffd08e;font-size:.86rem}
+.install-app-note{margin:16px 0 0;border-color:#4c412f;background:#1d201b;color:var(--muted)}
+.install-app-copy{display:grid;gap:8px;margin:12px 0}
+.install-app-copy input{width:100%;min-width:0}
+.install-app-dialog>.button-wide{margin-top:20px;min-height:46px}
+.install-app-toast{position:fixed;z-index:1250;left:50%;bottom:24px;max-width:calc(100% - 32px);padding:12px 17px;border:1px solid #64866d;border-radius:12px;background:#203a2c;color:#dcf3e3;font-weight:750;text-align:center;box-shadow:var(--shadow);opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:opacity .2s,transform .2s}
+.install-app-toast.is-visible{opacity:1;transform:translate(-50%,0)}
+body[data-team-role] .top-links{align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+@media(max-width:760px){body[data-team-role] .topbar{height:auto;min-height:64px;gap:10px;padding-top:9px;padding-bottom:9px}body[data-team-role] .top-links{gap:7px}body[data-team-role] .top-links a{font-size:.78rem}}
+@media(max-width:520px){body[data-team-role] .brand{gap:7px;font-size:.83rem}body[data-team-role] .brand img{width:31px;height:31px}body[data-team-role] .topbar{padding-left:12px;padding-right:12px}.team-install-button{padding:6px 8px;font-size:.72rem}.install-app-dialog{padding:22px 19px}.install-app-toast{bottom:max(14px,env(safe-area-inset-bottom))}}

@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#15130f">
   <title>Admin | Jantinha do Quintal</title>
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="manifest-admin.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Jantinha Admin">
   <link rel="stylesheet" href="css/theme.css">
 </head>
 <body data-team-role="admin">
   <header class="topbar">
     <a class="brand" href="index.html"><img data-logo src="assets/logo.jpg" alt=""><span data-place>Jantinha do Quintal</span></a>
-    <nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a><button id="teamSignOut" class="button button-quiet team-signout hidden" type="button">Sair</button></nav>
+    <nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a><button class="button button-quiet team-install-button" type="button" data-install-app data-app-name="Jantinha Admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v4h14v-4"/></svg>Instalar app</button><button id="teamSignOut" class="button button-quiet team-signout hidden" type="button">Sair</button></nav>
   </header>
   <main class="page page-wide">
     <section class="hero hero-compact"><p class="eyebrow">CONFIGURAÇÕES</p><h1>Administração</h1><p>Seu cardápio e a casa, do seu jeito.</p></section>
@@ -68,6 +73,6 @@
     </section>
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="js/supabase-config.js"></script><script src="js/store.js"></script><script src="js/auth-gate.js"></script><script src="js/register-sw.js"></script>
+  <script src="js/install-app.js"></script><script src="js/supabase-config.js"></script><script src="js/store.js"></script><script src="js/auth-gate.js"></script><script src="js/register-sw.js"></script>
 </body>
 </html>

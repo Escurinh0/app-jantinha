@@ -1,0 +1,18 @@
+{
+  "id": "./cozinha.html",
+  "name": "Jantinha do Quintal — Cozinha",
+  "short_name": "Jantinha Cozinha",
+  "description": "Painel da cozinha da Jantinha do Quintal",
+  "start_url": "./cozinha.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "pt-BR",
+  "background_color": "#15130f",
+  "theme_color": "#15130f",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
