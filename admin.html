@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#15130f">
   <title>Admin | Jantinha do Quintal</title>
   <link rel="manifest" href="manifest-admin.json">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=logo2">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=logo2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,7 +32,7 @@
         <div class="form-row"><label for="placeName">Nome do local</label><input id="placeName" required></div>
         <div class="form-row"><label for="tableCount">Quantidade de mesas</label><input id="tableCount" type="number" min="1" max="100" step="1" required></div>
         <div class="form-row"><label for="openTime">Horário de abertura</label><input id="openTime" type="time" required></div>
-        <div class="form-row"><label for="dayCutoffTime">Horário de corte para virar o dia</label><input id="dayCutoffTime" type="time" required><small class="muted">Ex.: 08:00 — pedidos da madrugada entram no turno anterior</small></div>
+        <div class="form-row"><label for="dayCutoffTime">Horário de corte para virar o dia</label><input id="dayCutoffTime" type="time" required><small class="muted">Para virar na madrugada, use por exemplo 04:00 ou 06:00. Com corte às 23:00, a data de hoje permanece ativa até a meia-noite.</small><small id="activeDatePreview" class="muted" aria-live="polite"></small></div>
         <label class="check-row form-span"><input id="autoCloseDay" type="checkbox"> Fechar dia anterior automaticamente após o horário de corte</label>
         <button class="button button-primary">Salvar configurações</button>
         <span id="settingsFeedback" class="feedback" role="status"></span>

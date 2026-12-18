@@ -7,6 +7,8 @@
     name:document.querySelector('#placeName'),tables:document.querySelector('#tableCount'),
     openTime:document.querySelector('#openTime'),dayCutoffTime:document.querySelector('#dayCutoffTime'),autoCloseDay:document.querySelector('#autoCloseDay')
   };
+  const activeDatePreview=document.querySelector('#activeDatePreview');
+  function updateActiveDatePreview(){if(activeDatePreview)activeDatePreview.textContent=`Data ativa agora: ${dateLabel(S.getBusinessDate(new Date(),settingFields.dayCutoffTime.value,settingFields.openTime.value))}`;}
 
   function populateSettings(){
     settings=S.getSettings();
@@ -15,8 +17,10 @@
     settingFields.openTime.value=settings.openTime||'18:00';
     settingFields.dayCutoffTime.value=settings.dayCutoffTime||'08:00';
     settingFields.autoCloseDay.checked=settings.autoCloseDay!==false;
+    updateActiveDatePreview();
   }
   populateSettings();
+  [settingFields.openTime,settingFields.dayCutoffTime].forEach(input=>['input','change'].forEach(type=>input.addEventListener(type,updateActiveDatePreview)));
   document.querySelector('#settingsForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const currentSettings=S.getSettings();

@@ -20,7 +20,7 @@
     if(!clientPromise){
       clientPromise=loadSdk().then(sdk=>{
         if(!sdk)return null;
-        client=sdk.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+        client=sdk.createClient(config.url,config.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'jantinha-supabase-auth'}});
         return client;
       }).catch(error=>{config.loadError=error;return null;});
     }

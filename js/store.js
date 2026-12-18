@@ -19,11 +19,11 @@
   function writeLocal(key,value){localStorage.setItem(PREFIX+key,JSON.stringify(value));publish({key,value,at:Date.now(),source:clientId});emit()}
   function initLocal(){Object.keys(defaults).forEach(key=>{if(localStorage.getItem(PREFIX+key)===null)localStorage.setItem(PREFIX+key,JSON.stringify(defaults[key]))});try{if('BroadcastChannel'in window)localChannel=new BroadcastChannel(CHANNEL)}catch(e){}if(localChannel)localChannel.addEventListener('message',event=>{if(event.data&&event.data.source!==clientId)emit()});window.addEventListener('storage',event=>{if(event.key&&event.key.startsWith(PREFIX))emit()})}
 
-  function businessDate(isoString,cutoffTime){
-    const date=new Date(isoString);if(Number.isNaN(date.getTime()))return null;
-    const match=/^(\d{2}):(\d{2})$/.exec(String(cutoffTime||'08:00'));
-    const hour=match?Number(match[1]):8,minute=match?Number(match[2]):0,cutoff=hour<=23&&minute<=59?hour*60+minute:480;
-    if(date.getHours()*60+date.getMinutes()<cutoff)date.setDate(date.getDate()-1);
+  function clockMinutes(value,fallback){const match=/^(\d{2}):(\d{2})$/.exec(String(value||fallback));if(!match)return clockMinutes(fallback,'00:00');const hour=Number(match[1]),minute=Number(match[2]);return hour<=23&&minute<=59?hour*60+minute:clockMinutes(fallback,'00:00');}
+  function businessDate(isoString,cutoffTime,openTime){
+    const date=isoString instanceof Date?new Date(isoString.getTime()):new Date(isoString);if(Number.isNaN(date.getTime()))return null;
+    const cutoff=clockMinutes(cutoffTime,'08:00'),opening=clockMinutes(openTime,'18:00');
+    if(cutoff<opening&&date.getHours()*60+date.getMinutes()<cutoff)date.setDate(date.getDate()-1);
     return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   }
   function settingsFromRow(row){return {name:row.name,tables:Number(row.tables),logo:row.logo||'assets/logo.jpg',openTime:row.open_time,dayCutoffTime:row.day_cutoff_time,autoCloseDay:row.auto_close_day};}
@@ -112,10 +112,10 @@
     async signOut(){await ready;if(mode!=='supabase')return {error:'O modo Supabase não está configurado.'};const {error}=await client.auth.signOut();await this.deactivateTeam();return error?{error:error.message}:{};},
     async getSession(){await ready;if(mode!=='supabase')return null;const {data,error}=await client.auth.getSession();if(error)throw error;return data.session;},
     async getRole(userId){await ready;if(mode!=='supabase')return null;const session=await this.getSession(),id=userId||session?.user?.id;if(!id)return null;const {data,error}=await client.from('staff_roles').select('role').eq('user_id',id).maybeSingle();if(error)throw error;return data?.role||null;},
-    getBusinessDate(isoString,cutoffTime){const settings=this.getSettings();return businessDate(isoString,cutoffTime===undefined?settings.dayCutoffTime:cutoffTime);},
-    getCurrentBusinessDate(){return this.getBusinessDate(new Date().toISOString(),this.getSettings().dayCutoffTime);},
+    getBusinessDate(isoString,cutoffTime,openTime){const settings=this.getSettings();return businessDate(isoString,cutoffTime===undefined?settings.dayCutoffTime:cutoffTime,openTime===undefined?settings.openTime:openTime);},
+    getCurrentBusinessDate(){const settings=this.getSettings();return businessDate(new Date(),settings.dayCutoffTime,settings.openTime);},
     getDaySummary(targetDate){
-      const settings=this.getSettings(),date=targetDate||this.getCurrentBusinessDate(),dayOrders=this.getOrders().filter(order=>this.getBusinessDate(order.createdAt,settings.dayCutoffTime)===date);
+      const settings=this.getSettings(),date=targetDate||this.getCurrentBusinessDate(),dayOrders=this.getOrders().filter(order=>this.getBusinessDate(order.createdAt,settings.dayCutoffTime,settings.openTime)===date);
       const valid=dayOrders.filter(order=>order.status!=='Cancelado'),canceled=dayOrders.filter(order=>order.status==='Cancelado'),closed=valid.filter(order=>Boolean(order.closedAt)),open=valid.filter(order=>!order.closedAt);
       const sessions=new Set(closed.map(order=>`${order.table}|${order.closedAt}`)),distinctTables=new Set(closed.map(order=>String(order.table)));
       const byPaymentMethod={'Pix':0,'Dinheiro':0,'Cartão de Crédito':0,'Cartão de Débito':0,'Não informado':0},sold=new Map();let totalRevenue=0;
