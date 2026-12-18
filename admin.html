@@ -1,3 +1,75 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#15130f"><title>Admin | Jantinha do Quintal</title><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="css/theme.css"></head><body><header class="topbar"><a class="brand" href="index.html"><img data-logo src="assets/logo.jpg" alt=""><span data-place>Jantinha do Quintal</span></a><nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a></nav></header><main class="page page-wide"><section class="hero hero-compact"><p class="eyebrow">CONFIGURAÇÕES</p><h1>Administração</h1><p>Seu cardápio e a casa, do seu jeito.</p></section><section class="card"><div class="section-heading"><div><p class="eyebrow">IDENTIDADE DA CASA</p><h2>Seu espaço</h2></div></div><form id="settingsForm" class="settings-grid"><div class="form-row"><label for="placeName">Nome do local</label><input id="placeName" required></div><div class="form-row"><label for="tableCount">Quantidade de mesas</label><input id="tableCount" type="number" min="1" max="100" required></div><div class="form-row"><label for="pin">PIN para fechar conta</label><input id="pin" inputmode="numeric" maxlength="8" required></div><div class="form-row"><label for="logoFile">Logo (opcional)</label><input id="logoFile" type="file" accept="image/*"><small class="muted">A imagem ficará salva neste navegador.</small></div><button class="button button-primary">Salvar configurações</button><span id="settingsFeedback" class="feedback" role="status"></span></form></section>
-<section class="card"><div class="section-heading"><div><p class="eyebrow">CARDÁPIO</p><h2>Itens e preços</h2></div><button id="newItem" class="button button-primary">+ Novo item</button></div><form id="itemForm" class="item-form hidden"><input id="itemId" type="hidden"><div class="form-grid"><div class="form-row"><label for="itemName">Nome</label><input id="itemName" required></div><div class="form-row"><label for="itemCategory">Categoria</label><select id="itemCategory"><option>Jantinhas</option><option>Espetinhos</option><option>Porções</option><option>Bebidas</option></select></div><div class="form-row"><label for="itemPrice">Preço (R$)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div><div class="form-row"><label for="itemSector">Setor</label><select id="itemSector"><option>Churrasqueira/Cozinha</option><option>Bebidas</option></select></div><div class="form-row form-span"><label for="itemDescription">Descrição</label><input id="itemDescription"></div></div><label class="check-row"><input id="itemSoldOut" type="checkbox"> Marcar como esgotado</label><div class="button-row"><button class="button button-primary">Salvar item</button><button id="cancelEdit" type="button" class="button button-quiet">Cancelar</button></div></form><div id="adminMenu" class="admin-menu"></div></section>
-<section class="card"><div class="section-heading"><div><p class="eyebrow">IMPRESSÃO</p><h2>QR Codes das mesas</h2></div><button id="printQrs" class="button button-secondary">Imprimir QR Codes</button></div><p class="muted">Cada código abre o cardápio já com o número da mesa.</p><div id="qrGrid" class="qr-grid"></div></section></main><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script src="js/store.js"></script><script src="js/app.js"></script><script src="js/admin.js"></script><script src="js/register-sw.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#15130f">
+  <title>Admin | Jantinha do Quintal</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><img data-logo src="assets/logo.jpg" alt=""><span data-place>Jantinha do Quintal</span></a>
+    <nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a></nav>
+  </header>
+  <main class="page page-wide">
+    <section class="hero hero-compact"><p class="eyebrow">CONFIGURAÇÕES</p><h1>Administração</h1><p>Seu cardápio e a casa, do seu jeito.</p></section>
+    <section class="card">
+      <div class="section-heading"><div><p class="eyebrow">IDENTIDADE DA CASA</p><h2>Seu espaço</h2></div></div>
+      <form id="settingsForm" class="settings-grid">
+        <div class="form-row"><label for="placeName">Nome do local</label><input id="placeName" required></div>
+        <div class="form-row"><label for="tableCount">Quantidade de mesas</label><input id="tableCount" type="number" min="1" max="100" step="1" required></div>
+        <div class="form-row"><label for="pin">PIN para fechar conta</label><input id="pin" inputmode="numeric" maxlength="8" required></div>
+        <div class="form-row"><label for="logoFile">Logo (opcional)</label><input id="logoFile" type="file" accept="image/*"><small class="muted">A imagem ficará salva neste navegador.</small></div>
+        <div class="form-row"><label for="openTime">Horário de abertura</label><input id="openTime" type="time" required></div>
+        <div class="form-row"><label for="dayCutoffTime">Horário de corte para virar o dia</label><input id="dayCutoffTime" type="time" required><small class="muted">Ex.: 08:00 — pedidos da madrugada entram no turno anterior</small></div>
+        <label class="check-row form-span"><input id="autoCloseDay" type="checkbox"> Fechar dia anterior automaticamente após o horário de corte</label>
+        <button class="button button-primary">Salvar configurações</button>
+        <span id="settingsFeedback" class="feedback" role="status"></span>
+      </form>
+    </section>
+
+    <section class="card day-dashboard">
+      <div class="section-heading"><div><p class="eyebrow">TURNO EM ANDAMENTO</p><h2>Dia atual e Fechamento</h2><p id="businessDateLabel" class="muted"></p></div><span id="dayClosedBadge" class="status-pill hidden">Dia fechado</span></div>
+      <p id="dayOpenNotice" class="day-notice hidden" role="status"></p>
+      <div id="daySummaryCards" class="summary-grid"></div>
+      <div class="payment-breakdown"><h3>Faturamento por forma de pagamento</h3><div id="dayPaymentBreakdown" class="payment-grid"></div></div>
+      <div class="stock-summary-section"><h3>Estoque e sugestão de reposição para o próximo dia</h3><div class="table-scroll"><table class="stock-summary-table"><thead><tr><th>Produto</th><th>Vendido</th><th>Sobra atual</th><th>Meta diária</th><th>Repor/Preparar</th></tr></thead><tbody id="stockSummaryBody"></tbody></table></div></div>
+      <div class="button-row day-actions"><button id="closeBusinessDay" type="button" class="button button-primary">Fechar dia agora</button><button id="restockAll" type="button" class="button button-secondary">Aplicar reposição para o próximo dia</button><button id="copyDaySummary" type="button" class="button button-quiet">Copiar resumo (WhatsApp)</button></div>
+      <p id="dayFeedback" class="feedback" role="status"></p>
+      <div class="closing-history-section"><div class="section-heading"><h3>Histórico de fechamentos</h3><span id="closingCount" class="muted"></span></div><div id="dailyClosingHistory" class="closing-history"></div></div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><p class="eyebrow">CARDÁPIO</p><h2>Itens e preços</h2></div><button id="newItem" class="button button-primary">+ Novo item</button></div>
+      <form id="itemForm" class="item-form hidden">
+        <input id="itemId" type="hidden">
+        <div class="form-grid">
+          <div class="form-row"><label for="itemName">Nome</label><input id="itemName" required></div>
+          <div class="form-row"><label for="itemCategory">Categoria</label><select id="itemCategory"><option>Jantinhas</option><option>Espetinhos</option><option>Porções</option><option>Bebidas</option></select></div>
+          <div class="form-row"><label for="itemPrice">Preço (R$)</label><input id="itemPrice" type="number" min="0" step="0.01" required></div>
+          <div class="form-row"><label for="itemSector">Setor</label><select id="itemSector"><option>Churrasqueira/Cozinha</option><option>Bebidas</option></select></div>
+          <div class="form-row form-span"><label for="itemDescription">Descrição</label><input id="itemDescription"></div>
+        </div>
+        <label class="check-row"><input id="itemTrackStock" type="checkbox"> Controlar estoque numérico</label>
+        <div id="stockFields" class="stock-fields hidden">
+          <div class="form-row"><label for="itemStockQty">Quantidade atual</label><input id="itemStockQty" type="number" min="0" step="1" inputmode="numeric"></div>
+          <div class="form-row"><label for="itemDailyStock">Meta diária (início do dia)</label><input id="itemDailyStock" type="number" min="0" step="1" inputmode="numeric"></div>
+          <div class="form-row"><label for="itemLowStockAlert">Alertar quando restarem</label><input id="itemLowStockAlert" type="number" min="0" step="1" inputmode="numeric" value="5"></div>
+        </div>
+        <label class="check-row"><input id="itemSoldOut" type="checkbox"> Marcar como esgotado</label>
+        <div class="button-row"><button class="button button-primary">Salvar item</button><button id="cancelEdit" type="button" class="button button-quiet">Cancelar</button></div><p id="itemFeedback" class="feedback" role="status"></p>
+      </form>
+      <div id="adminMenu" class="admin-menu"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><p class="eyebrow">IMPRESSÃO</p><h2>QR Codes das mesas</h2></div><button id="printQrs" class="button button-secondary">Imprimir QR Codes</button></div>
+      <p class="muted">Cada código abre o cardápio já com o número da mesa.</p><div id="qrGrid" class="qr-grid"></div>
+    </section>
+  </main>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="js/store.js"></script><script src="js/app.js"></script><script src="js/admin.js"></script><script src="js/register-sw.js"></script>
+</body>
+</html>

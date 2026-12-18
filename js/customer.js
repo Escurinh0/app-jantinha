@@ -1,16 +1,124 @@
 (function(){
-  const S=JantinhaStore, J=Jantinha, params=new URLSearchParams(location.search), initialTable=params.get('mesa');
-  const picker=document.querySelector('#tablePicker'),tableSelect=document.querySelector('#tableSelect'),cats=document.querySelector('#categories'),grid=document.querySelector('#menuGrid'),cartItems=document.querySelector('#cartItems'),cartTotal=document.querySelector('#cartTotal'),cartCount=document.querySelector('#cartCount'),notes=document.querySelector('#notes'),feedback=document.querySelector('#orderFeedback');
+  const S=JantinhaStore,J=Jantinha;
+  const tableIndicator=document.querySelector('#tableIndicator');
+  const cats=document.querySelector('#categories');
+  const grid=document.querySelector('#menuGrid');
+  const cartItems=document.querySelector('#cartItems');
+  const cartTotal=document.querySelector('#cartTotal');
+  const cartCount=document.querySelector('#cartCount');
+  const notes=document.querySelector('#notes');
+  const feedback=document.querySelector('#orderFeedback');
   let category='Jantinhas',cart={};
-  J.tableOptions(tableSelect,initialTable);if(initialTable&&Number(initialTable)<=J.settings().tables){picker.querySelector('label').textContent=`Mesa ${initialTable}`;tableSelect.classList.add('hidden')}else if(initialTable){picker.querySelector('.muted').textContent='O número da mesa está fora do intervalo configurado. Escolha sua mesa.'}
-  function renderCategories(){cats.innerHTML=S.categories.map(c=>`<button type="button" class="${category===c?'active':''}" data-category="${J.escape(c)}">${J.escape(c)}</button>`).join('')}
-  function renderMenu(){const items=S.getMenu().filter(i=>i.category===category);grid.innerHTML=items.length?items.map(i=>`<article class="menu-item"><div><h3>${J.escape(i.name)} ${i.soldOut?'<span class="sold-out">• esgotado</span>':''}</h3><p>${J.escape(i.description||'')}</p><span class="price">${J.money(i.price)}</span></div><button class="button ${i.soldOut?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${i.soldOut?'disabled':''}>${i.soldOut?'Esgotado':'+ Adicionar'}</button></article>`).join(''):'<p class="muted">Ainda não há itens nesta categoria.</p>'}
-  function renderCart(){const lines=Object.values(cart);cartCount.textContent=lines.reduce((a,b)=>a+b.qty,0);if(!lines.length)cartItems.innerHTML='<p class="muted">Adicione algo gostoso para começar.</p>';else cartItems.innerHTML=lines.map(x=>`<div class="cart-line"><span>${J.escape(x.item.name)}<br><small class="muted">${J.money(x.item.price)}</small></span><span class="qty-control"><button data-qty="${J.escape(x.item.id)}" data-delta="-1" aria-label="Remover um">−</button><b>${x.qty}</b><button data-qty="${J.escape(x.item.id)}" data-delta="1" aria-label="Adicionar um">+</button></span><strong>${J.money(x.item.price*x.qty)}</strong></div>`).join('');cartTotal.textContent=J.money(lines.reduce((a,x)=>a+x.item.price*x.qty,0));document.querySelector('#sendOrder').disabled=!lines.length}
-  cats.addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){category=b.dataset.category;renderCategories();renderMenu()}});
-  grid.addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b)return;const item=S.getMenu().find(i=>i.id===b.dataset.add);if(item&&!item.soldOut){cart[item.id]??={item,qty:0};cart[item.id].qty++;renderCart()}});
-  cartItems.addEventListener('click',e=>{const b=e.target.closest('[data-qty]');if(!b)return;const x=cart[b.dataset.qty];if(!x)return;x.qty+=Number(b.dataset.delta);if(x.qty<=0)delete cart[b.dataset.qty];renderCart()});
-  document.querySelector('#clearCart').addEventListener('click',()=>{cart={};renderCart()});
-  document.querySelector('#noteChips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)b.classList.toggle('selected')});
-  document.querySelector('#sendOrder').addEventListener('click',()=>{const table=Number(tableSelect.value);if(!table||table>J.settings().tables){feedback.textContent='Selecione uma mesa válida.';return}const lines=Object.values(cart);if(!lines.length)return;const total=lines.reduce((a,x)=>a+x.item.price*x.qty,0);const chipNotes=[...document.querySelectorAll('.chip.selected')].map(x=>x.textContent);S.addOrder({table,items:lines.map(x=>({id:x.item.id,name:x.item.name,qty:x.qty,price:x.item.price,sector:x.item.sector})),notes:[...chipNotes,notes.value.trim()].filter(Boolean).join(', '),total});cart={};notes.value='';document.querySelectorAll('.chip.selected').forEach(c=>c.classList.remove('selected'));renderCart();feedback.textContent=`Pedido da mesa ${table} enviado à cozinha. Obrigado!`;window.scrollTo({top:document.querySelector('#cart').offsetTop-80,behavior:'smooth'})});
-  S.onChange(()=>renderMenu());renderCategories();renderMenu();renderCart();
+
+  function getMesaFromUrl(){
+    const raw=new URLSearchParams(location.search).get('mesa');
+    if(raw===null||!/^\d+$/.test(raw))return null;
+    const mesa=Number(raw),tables=Number(S.getSettings().tables);
+    return Number.isSafeInteger(mesa)&&mesa>=1&&mesa<=tables?mesa:null;
+  }
+  function hasMesaParameter(){return new URLSearchParams(location.search).has('mesa');}
+  function renderTableIndicator(){
+    const mesa=getMesaFromUrl();
+    if(mesa===null){
+      tableIndicator.className='muted';
+      tableIndicator.textContent='Escaneie o QR Code da sua mesa para fazer o pedido.';
+      return;
+    }
+    tableIndicator.className='status-pill';
+    tableIndicator.textContent=`Mesa ${mesa}`;
+  }
+  function cartAvailabilityIssue(){
+    const menuById=new Map(S.getMenu().map(item=>[item.id,item]));
+    const unavailable=Object.keys(cart).find(id=>!menuById.has(id));
+    if(unavailable)return 'Um item do seu carrinho não está mais disponível. Revise o pedido antes de enviar.';
+    const soldOut=Object.keys(cart).find(id=>menuById.get(id).soldOut||(menuById.get(id).trackStock&&(!Number.isInteger(menuById.get(id).stockQty)||menuById.get(id).stockQty<=0)));
+    if(soldOut)return `“${menuById.get(soldOut).name}” ficou esgotado. Remova esse item antes de enviar o pedido.`;
+    const overLimit=Object.keys(cart).find(id=>menuById.get(id).trackStock&&cart[id].qty>menuById.get(id).stockQty);
+    if(overLimit)return `Estoque insuficiente para ${menuById.get(overLimit).name} (restam ${menuById.get(overLimit).stockQty}).`;
+    return '';
+  }
+  function renderCategories(){
+    cats.innerHTML=S.categories.map(c=>`<button type="button" class="${category===c?'active':''}" data-category="${J.escape(c)}">${J.escape(c)}</button>`).join('');
+  }
+  function renderMenu(){
+    const items=S.getMenu().filter(i=>i.category===category);
+    grid.innerHTML=items.length?items.map(i=>{
+      const controlled=i.trackStock===true,remaining=Number.isInteger(i.stockQty)?i.stockQty:0;
+      const soldOut=i.soldOut||(controlled&&remaining<=0),atLimit=controlled&&(cart[i.id]?.qty||0)>=remaining;
+      const stockNote=controlled&&!soldOut&&remaining<=Number(i.lowStockAlert??5)?`<small class="stock-badge">Restam ${remaining}</small>`:'';
+      return `<article class="menu-item"><div><h3>${J.escape(i.name)} ${soldOut?'<span class="sold-out">• esgotado</span>':''}</h3><p>${J.escape(i.description||'')}</p>${stockNote}<span class="price">${J.money(i.price)}</span></div><button class="button ${soldOut||atLimit?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${soldOut||atLimit?'disabled':''}>${soldOut?'Esgotado':atLimit?'Limite no carrinho':'+ Adicionar'}</button></article>`;
+    }).join(''):'<p class="muted">Ainda não há itens nesta categoria.</p>';
+  }
+  function renderCart(){
+    const lines=Object.values(cart);
+    cartCount.textContent=lines.reduce((sum,line)=>sum+line.qty,0);
+    if(!lines.length)cartItems.innerHTML='<p class="muted">Adicione algo gostoso para começar.</p>';
+    else cartItems.innerHTML=lines.map(line=>`<div class="cart-line"><span>${J.escape(line.item.name)}<br><small class="muted">${J.money(line.item.price)}</small></span><span class="qty-control"><button data-qty="${J.escape(line.item.id)}" data-delta="-1" aria-label="Remover um">−</button><b>${line.qty}</b><button data-qty="${J.escape(line.item.id)}" data-delta="1" aria-label="Adicionar um">+</button></span><strong>${J.money(line.item.price*line.qty)}</strong></div>`).join('');
+    cartTotal.textContent=J.money(lines.reduce((sum,line)=>sum+line.item.price*line.qty,0));
+    document.querySelector('#sendOrder').disabled=!lines.length;
+  }
+
+  cats.addEventListener('click',event=>{
+    const button=event.target.closest('[data-category]');
+    if(button){category=button.dataset.category;renderCategories();renderMenu();}
+  });
+  grid.addEventListener('click',event=>{
+    const button=event.target.closest('[data-add]');
+    if(!button)return;
+    const item=S.getMenu().find(entry=>entry.id===button.dataset.add);
+    if(item&&!item.soldOut){
+      const remaining=Number.isInteger(item.stockQty)?item.stockQty:0;
+      if(item.trackStock===true&&(remaining<=0||(cart[item.id]?.qty||0)>=remaining)){feedback.textContent=`Estoque insuficiente para ${item.name} (restam ${remaining}).`;return;}
+      cart[item.id]??={item,qty:0};cart[item.id].item=item;cart[item.id].qty++;renderCart();renderMenu();feedback.textContent='';
+    }
+  });
+  cartItems.addEventListener('click',event=>{
+    const button=event.target.closest('[data-qty]');
+    if(!button)return;
+    const line=cart[button.dataset.qty];
+    if(!line)return;
+    line.qty+=Number(button.dataset.delta);
+    if(line.qty<=0)delete cart[button.dataset.qty];
+    renderCart();
+    renderMenu();
+    if(!cartAvailabilityIssue())feedback.textContent='';
+  });
+  document.querySelector('#clearCart').addEventListener('click',()=>{cart={};renderCart();feedback.textContent='';});
+  document.querySelector('#noteChips').addEventListener('click',event=>{const chip=event.target.closest('.chip');if(chip)chip.classList.toggle('selected');});
+  document.querySelector('#sendOrder').addEventListener('click',()=>{
+    const table=getMesaFromUrl();
+    if(table===null){feedback.textContent='Escaneie o QR Code da sua mesa para enviar o pedido.';return;}
+    const lines=Object.values(cart);
+    if(!lines.length)return;
+    const currentMenu=new Map(S.getMenu().map(item=>[item.id,item]));
+    const unavailable=lines.find(line=>!currentMenu.has(line.item.id));
+    if(unavailable){feedback.textContent='Um item do seu carrinho não está mais disponível. Revise o pedido antes de enviar.';return;}
+    const soldOut=lines.find(line=>{
+      const item=currentMenu.get(line.item.id);
+      return item.soldOut||(item.trackStock===true&&(!Number.isInteger(item.stockQty)||item.stockQty<=0||line.qty>item.stockQty));
+    });
+    if(soldOut){feedback.textContent=cartAvailabilityIssue()||`“${currentMenu.get(soldOut.item.id).name}” está esgotado. Remova esse item antes de enviar o pedido.`;return;}
+    const currentLines=lines.map(line=>({line,item:currentMenu.get(line.item.id)}));
+    currentLines.forEach(({line,item})=>{line.item=item;});
+    const items=currentLines.map(({line,item})=>({id:item.id,name:item.name,qty:line.qty,price:item.price,sector:item.sector}));
+    const total=items.reduce((sum,item)=>sum+item.price*item.qty,0);
+    const chipNotes=[...document.querySelectorAll('.chip.selected')].map(chip=>chip.textContent);
+    const result=S.addOrder({table,items,notes:[...chipNotes,notes.value.trim()].filter(Boolean).join(', '),total});
+    if(result?.error){feedback.textContent=result.error;return;}
+    cart={};notes.value='';document.querySelectorAll('.chip.selected').forEach(chip=>chip.classList.remove('selected'));
+    renderCart();renderMenu();feedback.textContent=`Pedido da mesa ${table} enviado à cozinha. Obrigado!`;
+    window.scrollTo({top:document.querySelector('#cart').offsetTop-80,behavior:'smooth'});
+  });
+
+  S.onChange(()=>{
+    renderMenu();renderTableIndicator();
+    const menuById=new Map(S.getMenu().map(item=>[item.id,item]));
+    Object.keys(cart).forEach(id=>{if(menuById.has(id))cart[id].item=menuById.get(id);});
+    renderCart();renderMenu();
+    const mesa=getMesaFromUrl(),issue=cartAvailabilityIssue();
+    if(issue)feedback.textContent=issue;
+    else if(hasMesaParameter()&&mesa===null)feedback.textContent='Esta mesa não está mais cadastrada. Reescaneie o QR Code da sua mesa.';
+    else if(/esgotado|não está mais disponível|não está mais cadastrada|Estoque insuficiente/.test(feedback.textContent))feedback.textContent='';
+  });
+  renderTableIndicator();renderCategories();renderMenu();renderCart();
 })();

@@ -24,7 +24,12 @@
     }).join('');
   }
   function renderQuickMenu(){
-    menu.innerHTML=S.getMenu().map(i=>`<div class="quick-item"><span>${J.escape(i.name)}<br><small class="muted">${J.money(i.price)} ${i.soldOut?'· esgotado':''}</small></span><button data-quick="${J.escape(i.id)}" ${i.soldOut?'disabled':''}>${cart[i.id]||'+'}</button></div>`).join('');
+    menu.innerHTML=S.getMenu().map(i=>{
+      const controlled=i.trackStock===true,remaining=Number.isInteger(i.stockQty)?i.stockQty:0;
+      const unavailable=i.soldOut||(controlled&&remaining<=0);
+      const stockBadge=controlled?`<small class="quick-stock ${unavailable?'is-empty':''}">${unavailable?'Esgotado':`Estoque: ${remaining}`}</small>`:'';
+      return `<div class="quick-item"><span>${J.escape(i.name)}<br><small class="muted">${J.money(i.price)} ${i.soldOut?'· esgotado':''}</small>${stockBadge}</span><button data-quick="${J.escape(i.id)}" ${unavailable?'disabled':''}>${cart[i.id]||'+'}</button></div>`;
+    }).join('');
   }
   function setProgress(value,animate=true){
     progress=Math.max(0,Math.min(1,value));
@@ -48,7 +53,12 @@
     if(disabled&&dragging)cancelDrag();
   }
   function renderOrders(){
-    const all=S.getOrders().filter(o=>Number(o.table)===active).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+    const businessDate=S.getCurrentBusinessDate();
+    const all=S.getOrders().filter(o=>{
+      if(Number(o.table)!==active)return false;
+      const orderDate=S.getBusinessDate(o.createdAt);
+      return orderDate===businessDate||(orderDate<businessDate&&o.status!=='Cancelado'&&!o.closedAt);
+    }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     ordersBox.innerHTML=all.length?all.map(o=>`<div class="order-row"><div><strong>#${J.escape(o.id.slice(-5))} · ${J.timeAgo(o.createdAt)}</strong><br><small class="muted">${o.items.map(i=>`${i.qty}× ${J.escape(i.name)}`).join(', ')}</small></div><span class="status-pill ${J.statusClass(o.status)}">${J.escape(o.status)}</span></div>`).join(''):'<p class="muted">Ainda não há pedidos nesta mesa.</p>';
     renderSlider();
   }
@@ -106,8 +116,18 @@
   document.querySelector('#sendWaiterOrder').addEventListener('click',()=>{
     const items=S.getMenu().filter(i=>cart[i.id]).map(i=>({id:i.id,name:i.name,qty:cart[i.id],price:i.price,sector:i.sector}));
     if(!items.length){document.querySelector('#waiterFeedback').textContent='Toque em + nos itens para montar o pedido.';return;}
+    const menuById=new Map(S.getMenu().map(item=>[item.id,item]));
+    const invalid=items.find(line=>{
+      const item=menuById.get(line.id);
+      return !item||item.soldOut||(item.trackStock===true&&(!Number.isInteger(item.stockQty)||item.stockQty<line.qty));
+    });
+    if(invalid){
+      const item=menuById.get(invalid.id),message=item?.soldOut?`${item.name} está esgotado.`:item?`Estoque insuficiente para ${item.name} (revise a quantidade disponível).`:`${invalid.name} não está mais disponível.`;
+      document.querySelector('#waiterFeedback').textContent=message;showToast(message);return;
+    }
     const total=items.reduce((sum,i)=>sum+i.price*i.qty,0);
-    S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});
+    const result=S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});
+    if(result?.error){document.querySelector('#waiterFeedback').textContent=result.error;showToast(result.error);return;}
     cart={};renderQuickMenu();document.querySelector('#waiterNotes').value='';
     document.querySelector('#waiterFeedback').textContent='Pedido enviado para a cozinha.';renderOrders();
   });
@@ -140,6 +160,6 @@
     const button=event.target.closest('[data-payment]');if(button)completePayment(button.dataset.payment);
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.classList.contains('hidden'))closePayment();});
-  S.onChange(()=>{renderTables();if(active!==null)renderOrders();else renderSlider();});
+  S.onChange(()=>{renderTables();renderQuickMenu();if(active!==null)renderOrders();else renderSlider();});
   renderTables();renderOrders();renderSlider();
 })();
