@@ -1,5 +1,5 @@
-const CACHE = 'jantinha-quintal-v8';
-const CORE = ['./', './index.html', './garcom.html', './cozinha.html', './admin.html', './manifest.json', './css/theme.css', './js/store.js', './js/app.js', './js/customer.js', './js/waiter.js', './js/kitchen.js', './js/admin.js', './js/register-sw.js', './js/supabase-config.js', './assets/logo.jpg', './assets/icon-192.png', './assets/icon-512.png'];
+const CACHE = 'jantinha-quintal-v9';
+const CORE = ['./', './index.html', './garcom.html', './cozinha.html', './admin.html', './manifest.json', './css/theme.css', './js/store.js', './js/app.js', './js/customer.js', './js/waiter.js', './js/kitchen.js', './js/admin.js', './js/auth-gate.js', './js/register-sw.js', './js/supabase-config.js', './assets/logo.jpg', './assets/icon-192.png', './assets/icon-512.png'];
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {

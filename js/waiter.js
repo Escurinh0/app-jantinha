@@ -196,21 +196,20 @@
       if(button)button.disabled=false;
     }finally{updatingOrderIds.delete(id);renderAlerts();if(active!==null)renderOrders();}
   }
-  function completePayment(method){
+  async function completePayment(method){
     if(paymentInProgress||!snapshot)return;
     paymentInProgress=true;
     modal.querySelectorAll('[data-payment]').forEach(button=>button.disabled=true);
     const paid=snapshot;
-    const timestamp=new Date().toISOString();
-    paid.ids.forEach(id=>{
-      const current=S.getOrders().find(order=>order.id===id);
-      if(current&&current.status!=='Cancelado'&&!current.closedAt){
-        S.updateOrder(id,{status:'Entregue',closedAt:timestamp,paymentMethod:method});
-      }
-    });
-    closePayment();
-    renderOrders();renderTables();
-    showToast(`Mesa ${paid.table} finalizada — ${method} (${J.money(paid.total)})`);
+    try{
+      const result=await S.closeTableOrders(paid.table,method,paid.ids);
+      if(result?.error)throw new Error(result.error);
+      closePayment();renderOrders();renderTables();
+      showToast(`Mesa ${paid.table} finalizada — ${method} (${J.money(paid.total)})`);
+    }catch(error){
+      paymentInProgress=false;modal.querySelectorAll('[data-payment]').forEach(button=>button.disabled=false);
+      showToast(error?.message||'Não foi possível finalizar a conta. Tente novamente.');
+    }
   }
 
   grid.addEventListener('click',e=>{const button=e.target.closest('[data-table]');if(button)showTable(Number(button.dataset.table));});
@@ -225,7 +224,7 @@
   soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;try{localStorage.setItem(soundKey,String(soundEnabled));}catch(e){}syncSoundToggle();if(soundEnabled)playNewOrderSignal();});
   document.querySelector('#closeTablePanel').addEventListener('click',()=>panel.classList.add('hidden'));
   menu.addEventListener('click',e=>{const button=e.target.closest('[data-quick]');if(button){cart[button.dataset.quick]=(cart[button.dataset.quick]||0)+1;renderQuickMenu();}});
-  document.querySelector('#sendWaiterOrder').addEventListener('click',()=>{
+  document.querySelector('#sendWaiterOrder').addEventListener('click',async(event)=>{
     const items=S.getMenu().filter(i=>cart[i.id]).map(i=>({id:i.id,name:i.name,qty:cart[i.id],price:i.price,sector:i.sector}));
     if(!items.length){document.querySelector('#waiterFeedback').textContent='Toque em + nos itens para montar o pedido.';return;}
     const menuById=new Map(S.getMenu().map(item=>[item.id,item]));
@@ -240,8 +239,10 @@
     const total=items.reduce((sum,i)=>sum+i.price*i.qty,0);
     creatingOwnOrder=true;
     let result;
-    try{result=S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});}
-    finally{creatingOwnOrder=false;}
+    const button=event.currentTarget;button.disabled=true;
+    try{result=await S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});}
+    catch(error){result={error:error?.message||'Não foi possível enviar o pedido.'};}
+    finally{creatingOwnOrder=false;button.disabled=false;}
     if(result?.error){document.querySelector('#waiterFeedback').textContent=result.error;showToast(result.error);return;}
     if(result?.id)seenOrderIds.add(result.id);
     cart={};renderQuickMenu();document.querySelector('#waiterNotes').value='';

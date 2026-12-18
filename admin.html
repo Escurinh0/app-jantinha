@@ -8,10 +8,10 @@
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/theme.css">
 </head>
-<body>
+<body data-team-role="admin">
   <header class="topbar">
     <a class="brand" href="index.html"><img data-logo src="assets/logo.jpg" alt=""><span data-place>Jantinha do Quintal</span></a>
-    <nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a></nav>
+    <nav class="top-links"><a href="garcom.html">Garçom</a><a href="cozinha.html">Cozinha</a><button id="teamSignOut" class="button button-quiet team-signout hidden" type="button">Sair</button></nav>
   </header>
   <main class="page page-wide">
     <section class="hero hero-compact"><p class="eyebrow">CONFIGURAÇÕES</p><h1>Administração</h1><p>Seu cardápio e a casa, do seu jeito.</p></section>
@@ -68,6 +68,6 @@
     </section>
   </main>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="js/store.js"></script><script src="js/app.js"></script><script src="js/admin.js"></script><script src="js/register-sw.js"></script>
+  <script src="js/supabase-config.js"></script><script src="js/store.js"></script><script src="js/auth-gate.js"></script><script src="js/register-sw.js"></script>
 </body>
 </html>

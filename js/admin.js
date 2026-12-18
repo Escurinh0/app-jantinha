@@ -19,12 +19,17 @@
   document.querySelector('#settingsForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const currentSettings=S.getSettings();
-    S.saveSettings({
-      name:settingFields.name.value.trim(),tables:Math.max(1,Math.trunc(Number(settingFields.tables.value))),pin:currentSettings.pin,
+    const button=event.submitter;button.disabled=true;
+    try{
+    const result=await S.saveSettings({
+      name:settingFields.name.value.trim(),tables:Math.max(1,Math.trunc(Number(settingFields.tables.value))),
       openTime:settingFields.openTime.value||'18:00',dayCutoffTime:settingFields.dayCutoffTime.value||'08:00',autoCloseDay:settingFields.autoCloseDay.checked,logo:currentSettings.logo||'assets/logo.jpg'
     });
-    document.querySelector('#settingsFeedback').textContent='Configurações salvas neste navegador.';
+    if(result?.error)throw new Error(result.error);
+    document.querySelector('#settingsFeedback').textContent='Configurações salvas.';
     renderQrs();renderDayDashboard();
+    }catch(error){document.querySelector('#settingsFeedback').textContent=error?.message||'Não foi possível salvar as configurações.';}
+    finally{button.disabled=false;}
   });
 
   function resetForm(){
@@ -60,7 +65,7 @@
     const value=Number(raw);if(!Number.isSafeInteger(value)||value<0)throw new Error(`${label} precisa ser um número inteiro igual ou maior que zero.`);
     return value;
   }
-  form.addEventListener('submit',event=>{
+  form.addEventListener('submit',async event=>{
     event.preventDefault();
     const feedback=document.querySelector('#itemFeedback');
     const items=S.getMenu(),id=document.querySelector('#itemId').value||`item-${Date.now()}`;
@@ -83,7 +88,10 @@
     };
     const at=items.findIndex(entry=>entry.id===id);if(at>=0)items[at]=item;else items.push(item);
     const forcedSoldOut=trackStock&&stockQty===0&&!item.soldOut;
-    S.saveMenu(items);resetForm();
+    const submit=event.submitter;submit.disabled=true;
+    try{const result=await S.saveMenu(items);if(result?.error)throw new Error(result.error);resetForm();}
+    catch(error){feedback.textContent=error?.message||'Não foi possível salvar o item.';feedback.style.color='var(--red)';}
+    finally{submit.disabled=false;}
     if(forcedSoldOut){feedback.textContent='Estoque zerado: o item foi mantido como esgotado.';feedback.style.color='var(--red)';}
   });
   function editItem(item){
@@ -97,14 +105,14 @@
     document.querySelector('#itemStockQty').required=item.trackStock===true;
     document.querySelector('#itemFeedback').textContent='';form.classList.remove('hidden');form.scrollIntoView({behavior:'smooth'});
   }
-  document.querySelector('#adminMenu').addEventListener('click',event=>{
+  document.querySelector('#adminMenu').addEventListener('click',async event=>{
     const button=event.target.closest('[data-edit],[data-toggle],[data-delete],[data-restock]');if(!button)return;
     const id=button.dataset.edit||button.dataset.toggle||button.dataset.delete||button.dataset.restock;
     const items=S.getMenu(),item=items.find(entry=>entry.id===id);if(!item)return;
     if(button.dataset.edit)editItem(item);
-    else if(button.dataset.toggle){item.soldOut=!item.soldOut;S.saveMenu(items);}
-    else if(button.dataset.restock){const result=S.restockItemToDailyTarget(id);if(result?.error)showDayFeedback(result.error);else showDayFeedback(`${item.name} reposto para a meta de ${item.dailyStock} unidades.`);}
-    else if(button.dataset.delete&&confirm(`Excluir “${item.name}” do cardápio?`))S.saveMenu(items.filter(entry=>entry.id!==id));
+    else if(button.dataset.toggle){item.soldOut=!item.soldOut;try{const result=await S.saveMenu(items);if(result?.error)throw new Error(result.error);}catch(error){showDayFeedback(error?.message||'Não foi possível atualizar o item.');}}
+    else if(button.dataset.restock){button.disabled=true;try{const result=await S.restockItemToDailyTarget(id);if(result?.error)throw new Error(result.error);showDayFeedback(`${item.name} reposto para a meta de ${item.dailyStock} unidades.`);}catch(error){showDayFeedback(error?.message||'Não foi possível repor o item.');}finally{button.disabled=false;}}
+    else if(button.dataset.delete&&confirm(`Excluir “${item.name}” do cardápio?`)){try{const result=await S.saveMenu(items.filter(entry=>entry.id!==id));if(result?.error)throw new Error(result.error);}catch(error){showDayFeedback(error?.message||'Não foi possível excluir o item.');}}
   });
 
   const knownPayments=['Pix','Dinheiro','Cartão de Crédito','Cartão de Débito'];
@@ -152,17 +160,22 @@
       return `<article class="closing-entry"><div class="closing-entry-head"><div><strong>Turno ${dateLabel(closing.businessDate)}</strong><span class="closing-origin ${closing.closedBy==='auto'?'auto':''}">${badge}</span></div><div class="closing-quick-stats"><span>${closing.orderCount} pedido(s)</span><span>${closing.tablesServed} conta(s) · ${closing.distinctTables} mesa(s)</span><strong>${J.money(closing.totalRevenue)}</strong></div></div><details><summary>Detalhes de vendidos e reposição</summary><div class="closing-details"><h4>Itens vendidos</h4><ul>${sold}</ul><h4>Estoque e sugestão de reposição</h4><ul>${stock}</ul><p>Comandas abertas no fechamento: ${closing.openOrdersPending}</p>${knownPayments.map(method=>`<p>${J.escape(method)}: ${J.money(closing.byPaymentMethod?.[method]||0)}</p>`).join('')}</div></details><button class="button button-quiet" data-copy-closing="${J.escape(closing.businessDate)}">Copiar detalhes</button></article>`;
     }).join('');
   }
-  document.querySelector('#closeBusinessDay').addEventListener('click',()=>{
+  document.querySelector('#closeBusinessDay').addEventListener('click',async(event)=>{
     const date=S.getCurrentBusinessDate(),summary=S.getDaySummary(date);
     if(S.getDailyClosings().some(closing=>closing.businessDate===date)){showDayFeedback('Este dia operacional já foi fechado.');return;}
     const warning=summary.openOrdersPending?`\n\nHá ${summary.openOrdersPending} comanda(s) em aberto. Elas permanecerão abertas; o fechamento apenas registrará o resumo.`:'';
     if(!confirm(`Fechar o dia operacional ${dateLabel(date)} agora?${warning}`))return;
-    const closing=S.closeBusinessDay(date,'manual');
-    showDayFeedback(`Fechamento manual de ${dateLabel(closing.businessDate)} registrado.`);renderDayDashboard();renderClosingHistory();
+    const button=event.currentTarget;button.disabled=true;
+    try{const closing=await S.closeBusinessDay(date,'manual');if(closing?.error)throw new Error(closing.error);showDayFeedback(`Fechamento manual de ${dateLabel(closing.businessDate)} registrado.`);renderDayDashboard();renderClosingHistory();}
+    catch(error){showDayFeedback(error?.message||'Não foi possível fechar o dia.');}
+    finally{button.disabled=false;}
   });
-  document.querySelector('#restockAll').addEventListener('click',()=>{
+  document.querySelector('#restockAll').addEventListener('click',async(event)=>{
     if(!confirm('Aplicar as metas diárias de estoque a todos os itens controlados? Isso substituirá as quantidades atuais.'))return;
-    const count=S.restockAllToDailyTarget();showDayFeedback(`${count} item(ns) reposto(s) para a meta diária.`);renderDayDashboard();
+    const button=event.currentTarget;button.disabled=true;
+    try{const count=await S.restockAllToDailyTarget();if(count?.error)throw new Error(count.error);showDayFeedback(`${count} item(ns) reposto(s) para a meta diária.`);renderDayDashboard();}
+    catch(error){showDayFeedback(error?.message||'Não foi possível repor o estoque.');}
+    finally{button.disabled=false;}
   });
   document.querySelector('#copyDaySummary').addEventListener('click',()=>copyText(summaryText(S.getDaySummary()),'Resumo copiado para compartilhar no WhatsApp.'));
   document.querySelector('#dailyClosingHistory').addEventListener('click',event=>{

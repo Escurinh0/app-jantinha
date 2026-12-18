@@ -87,7 +87,7 @@
   });
   document.querySelector('#clearCart').addEventListener('click',()=>{cart={};renderCart();feedback.textContent='';});
   document.querySelector('#noteChips').addEventListener('click',event=>{const chip=event.target.closest('.chip');if(chip)chip.classList.toggle('selected');});
-  document.querySelector('#sendOrder').addEventListener('click',()=>{
+  document.querySelector('#sendOrder').addEventListener('click',async()=>{
     const table=getMesaFromUrl();
     if(table===null){feedback.textContent='Mesa não identificada. Abra pelo QR Code da mesa para enviar.';return;}
     const lines=Object.values(cart);
@@ -105,7 +105,11 @@
     const items=currentLines.map(({line,item})=>({id:item.id,name:item.name,qty:line.qty,price:item.price,sector:item.sector}));
     const total=items.reduce((sum,item)=>sum+item.price*item.qty,0);
     const chipNotes=[...document.querySelectorAll('.chip.selected')].map(chip=>chip.textContent);
-    const result=S.addOrder({table,items,notes:[...chipNotes,notes.value.trim()].filter(Boolean).join(', '),total});
+    const sendButton=document.querySelector('#sendOrder');sendButton.disabled=true;
+    let result;
+    try{result=await S.addOrder({table,items,notes:[...chipNotes,notes.value.trim()].filter(Boolean).join(', '),total});}
+    catch(error){feedback.textContent=error?.message||'Não foi possível enviar o pedido. Tente novamente.';return;}
+    finally{sendButton.disabled=!Object.keys(cart).length;}
     if(result?.error){feedback.textContent=result.error;return;}
     cart={};notes.value='';document.querySelectorAll('.chip.selected').forEach(chip=>chip.classList.remove('selected'));
     renderCart();renderMenu();feedback.textContent=`Pedido da mesa ${table} enviado à cozinha. Obrigado!`;
