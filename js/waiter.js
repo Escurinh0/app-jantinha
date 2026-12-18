@@ -10,12 +10,21 @@
   const alertsBox=document.querySelector('#waiterAlerts');
   const soundToggle=document.querySelector('#waiterSoundToggle');
   const soundKey='jantinha:waiter:sound';
-  const seenOrderIds=new Set(S.getOrders().map(order=>order.id));
+  const seenOrderIds=new Set(),seenReadyOrderIds=new Set();
   const unreadTables=new Set();
-  const pendingAlerts=[];
+  const pendingAlerts=[],pendingReadyAlerts=[],updatingOrderIds=new Set();
   let soundEnabled=false;
   try{soundEnabled=localStorage.getItem(soundKey)==='true';}catch(e){}
   let active=null,cart={},progress=0,dragging=false,dragOffset=0,snapshot=null,paymentInProgress=false,toastTimer=null,audioContext=null,creatingOwnOrder=false;
+
+  function hydrateSeenOrderSets(orders=S.getOrders()){
+    seenOrderIds.clear();seenReadyOrderIds.clear();
+    orders.forEach(order=>{
+      seenOrderIds.add(order.id);
+      if(order.status==='Pronto'&&!order.closedAt)seenReadyOrderIds.add(order.id);
+    });
+  }
+  hydrateSeenOrderSets();
 
   function openOrders(table){
     return S.getOrders().filter(o=>Number(o.table)===Number(table)&&o.status!=='Cancelado'&&!o.closedAt);
@@ -24,11 +33,11 @@
     return S.getOrders().filter(o=>o.status!=='Cancelado'&&!o.closedAt);
   }
   function renderTables(){
-    const n=J.settings().tables,busy=busyOrders();
+    const n=J.settings().tables,busy=busyOrders(),ready=busy.filter(order=>order.status==='Pronto');
     document.querySelector('#tableSummary').textContent=`${busy.length} pedido${busy.length===1?'':'s'} em andamento`;
     grid.innerHTML=Array.from({length:n},(_,i)=>{
-      const t=i+1,count=busy.filter(o=>Number(o.table)===t).length;
-      return `<button class="table-tile ${count?'busy':''} ${active===t?'selected':''} ${unreadTables.has(t)?'has-new-order':''}" data-table="${t}"><strong>Mesa ${t}${unreadTables.has(t)?'<em class="new-order-badge">Novo</em>':''}</strong><span>${count?`${count} pedido${count===1?'':'s'} ativo${count===1?'':'s'}`:'Livre'}</span></button>`;
+      const t=i+1,count=busy.filter(o=>Number(o.table)===t).length,readyCount=ready.filter(o=>Number(o.table)===t).length,hasNew=unreadTables.has(t);
+      return `<button class="table-tile ${count?'busy':''} ${active===t?'selected':''} ${hasNew?'has-new-order':''} ${readyCount?'has-ready-order':''}" data-table="${t}"><strong>Mesa ${t}<span class="table-badges">${hasNew?'<em class="new-order-badge">Novo</em>':''}${readyCount?`<em class="ready-order-badge">${readyCount===1?'Pronto':`${readyCount} prontos`}</em>`:''}</span></strong><span>${count?`${count} pedido${count===1?'':'s'} ativo${count===1?'':'s'}`:'Livre'}</span></button>`;
     }).join('');
   }
   function renderAlerts(){
@@ -41,7 +50,20 @@
       const action=document.createElement('button');action.type='button';action.className='button button-secondary';action.textContent='Ver mesa';action.dataset.alertOrder=order.id;action.dataset.table=String(order.table);
       content.append(title,items);alert.append(content,action);alertsBox.append(alert);
     });
-    alertsBox.classList.toggle('hidden',pendingAlerts.length===0);
+    pendingReadyAlerts.forEach(order=>{
+      const alert=document.createElement('article');alert.className='waiter-alert waiter-alert-ready';
+      const content=document.createElement('div');content.className='waiter-alert-content';
+      const title=document.createElement('strong');title.textContent=`Pedido pronto na Mesa ${order.table} — ${readyOrderSummary(order)}`;
+      const actionGroup=document.createElement('div');actionGroup.className='waiter-alert-actions';
+      const view=document.createElement('button');view.type='button';view.className='button button-secondary';view.textContent='Ver mesa';view.dataset.readyView=order.id;view.dataset.table=String(order.table);
+      const delivered=document.createElement('button');delivered.type='button';delivered.className='button button-ready';delivered.textContent='Entregue';delivered.dataset.readyDelivered=order.id;delivered.dataset.table=String(order.table);delivered.disabled=updatingOrderIds.has(order.id);
+      content.append(title);actionGroup.append(view,delivered);alert.append(content,actionGroup);alertsBox.append(alert);
+    });
+    alertsBox.classList.toggle('hidden',pendingAlerts.length===0&&pendingReadyAlerts.length===0);
+  }
+  function readyOrderSummary(order){
+    const items=(order.items||[]).map(item=>`${item.qty}× ${item.name}`);
+    return items.length>2?`${items.slice(0,2).join(', ')} +${items.length-2} itens`:items.join(', ');
   }
   function clearTableAlerts(table){
     unreadTables.delete(Number(table));
@@ -63,10 +85,29 @@
     }catch(e){}
     try{if(typeof navigator.vibrate==='function')navigator.vibrate([120,60,120]);}catch(e){}
   }
+  function playReadyOrderSignal(){
+    if(!soundEnabled)return;
+    try{
+      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+      if(AudioContextClass){
+        audioContext??=new AudioContextClass();
+        if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+        const now=audioContext.currentTime;
+        [[660,0],[990,.19]].forEach(([frequency,offset])=>{
+          const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),start=now+offset;
+          oscillator.type='sine';oscillator.frequency.setValueAtTime(frequency,start);
+          gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.18,start+.012);gain.gain.exponentialRampToValueAtTime(.0001,start+.16);
+          oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(start);oscillator.stop(start+.17);
+        });
+      }
+    }catch(e){}
+    try{if(typeof navigator.vibrate==='function')navigator.vibrate([180,80,180]);}catch(e){}
+  }
   function notifyNewOrder(order){
     if(active!==Number(order.table)||panel.classList.contains('hidden'))unreadTables.add(Number(order.table));
     pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();
   }
+  function notifyReadyOrder(order){pendingReadyAlerts.push(order);renderAlerts();renderTables();playReadyOrderSignal();}
   function syncSoundToggle(){
     soundToggle.textContent=`Alertas sonoros: ${soundEnabled?'Ligado':'Desligado'}`;
     soundToggle.setAttribute('aria-pressed',String(soundEnabled));
@@ -107,11 +148,13 @@
       const orderDate=S.getBusinessDate(o.createdAt);
       return orderDate===businessDate||(orderDate<businessDate&&o.status!=='Cancelado'&&!o.closedAt);
     }).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-    ordersBox.innerHTML=all.length?all.map(o=>`<div class="order-row"><div><strong>#${J.escape(o.id.slice(-5))} · ${J.timeAgo(o.createdAt)}</strong><br><small class="muted">${o.items.map(i=>`${i.qty}× ${J.escape(i.name)}`).join(', ')}</small></div><span class="status-pill ${J.statusClass(o.status)}">${J.escape(o.status)}</span></div>`).join(''):'<p class="muted">Ainda não há pedidos nesta mesa.</p>';
+    ordersBox.innerHTML=all.length?all.map(o=>`<div class="order-row"><div><strong>#${J.escape(o.id.slice(-5))} · ${J.timeAgo(o.createdAt)}</strong><br><small class="muted">${o.items.map(i=>`${i.qty}× ${J.escape(i.name)}`).join(', ')}</small></div><div class="order-row-actions"><span class="status-pill ${J.statusClass(o.status)}">${J.escape(o.status)}</span>${o.status==='Pronto'&&!o.closedAt?`<button type="button" class="button button-ready order-delivered-button" data-mark-delivered="${J.escape(o.id)}" ${updatingOrderIds.has(o.id)?'disabled':''}>Marcar como entregue</button>`:''}</div></div>`).join(''):'<p class="muted">Ainda não há pedidos nesta mesa.</p>';
     renderSlider();
   }
-  function showTable(t){
-    active=t;clearTableAlerts(t);cart={};panel.classList.remove('hidden');
+  function showTable(t,{clearNewAlerts=true}={}){
+    active=t;
+    if(clearNewAlerts)clearTableAlerts(t);else{unreadTables.delete(Number(t));renderTables();}
+    cart={};panel.classList.remove('hidden');
     document.querySelector('#activeTable').textContent=t;
     document.querySelector('#waiterNotes').value='';
     document.querySelector('#waiterFeedback').textContent='';
@@ -141,6 +184,18 @@
     toast.textContent=text;toast.classList.add('is-visible');
     clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('is-visible'),3200);
   }
+  async function markOrderDelivered(id,button){
+    if(updatingOrderIds.has(id))return;
+    updatingOrderIds.add(id);if(button)button.disabled=true;
+    try{
+      const result=await S.updateOrder(id,{status:'Entregue'});
+      if(result?.error)throw new Error(result.error);
+      renderAlerts();renderTables();if(active!==null)renderOrders();
+    }catch(error){
+      showToast(error?.message||'Não foi possível atualizar o pedido.');
+      if(button)button.disabled=false;
+    }finally{updatingOrderIds.delete(id);renderAlerts();if(active!==null)renderOrders();}
+  }
   function completePayment(method){
     if(paymentInProgress||!snapshot)return;
     paymentInProgress=true;
@@ -159,7 +214,14 @@
   }
 
   grid.addEventListener('click',e=>{const button=e.target.closest('[data-table]');if(button)showTable(Number(button.dataset.table));});
-  alertsBox.addEventListener('click',event=>{const button=event.target.closest('[data-alert-order]');if(button)showTable(Number(button.dataset.table));});
+  alertsBox.addEventListener('click',event=>{
+    const deliver=event.target.closest('[data-ready-delivered]');
+    if(deliver){markOrderDelivered(deliver.dataset.readyDelivered,deliver);return;}
+    const readyView=event.target.closest('[data-ready-view]');
+    if(readyView){const id=readyView.dataset.readyView,index=pendingReadyAlerts.findIndex(order=>order.id===id);if(index>=0)pendingReadyAlerts.splice(index,1);renderAlerts();showTable(Number(readyView.dataset.table),{clearNewAlerts:false});return;}
+    const button=event.target.closest('[data-alert-order]');if(button)showTable(Number(button.dataset.table));
+  });
+  ordersBox.addEventListener('click',event=>{const button=event.target.closest('[data-mark-delivered]');if(button)markOrderDelivered(button.dataset.markDelivered,button);});
   soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;try{localStorage.setItem(soundKey,String(soundEnabled));}catch(e){}syncSoundToggle();if(soundEnabled)playNewOrderSignal();});
   document.querySelector('#closeTablePanel').addEventListener('click',()=>panel.classList.add('hidden'));
   menu.addEventListener('click',e=>{const button=e.target.closest('[data-quick]');if(button){cart[button.dataset.quick]=(cart[button.dataset.quick]||0)+1;renderQuickMenu();}});
@@ -215,12 +277,19 @@
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.classList.contains('hidden'))closePayment();});
   S.onChange(()=>{
-    S.getOrders().forEach(order=>{
+    const orders=S.getOrders();
+    orders.forEach(order=>{
       if(!seenOrderIds.has(order.id)){
         seenOrderIds.add(order.id);
         if(!creatingOwnOrder&&order.status!=='Cancelado'&&!order.closedAt)notifyNewOrder(order);
       }
+      if(order.status==='Pronto'&&!order.closedAt&&!seenReadyOrderIds.has(order.id)){
+        seenReadyOrderIds.add(order.id);notifyReadyOrder(order);
+      }
     });
+    const currentById=new Map(orders.map(order=>[order.id,order]));
+    for(let i=pendingReadyAlerts.length-1;i>=0;i--){const current=currentById.get(pendingReadyAlerts[i].id);if(!current||current.status!=='Pronto'||current.closedAt)pendingReadyAlerts.splice(i,1);else pendingReadyAlerts[i]=current;}
+    renderAlerts();
     renderTables();renderQuickMenu();if(active!==null)renderOrders();else renderSlider();
   });
   syncSoundToggle();renderTables();renderOrders();renderSlider();renderAlerts();

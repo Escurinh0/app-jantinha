@@ -47,8 +47,19 @@
 .waiter-alert-content{min-width:0}
 .waiter-alert-content strong{display:block;color:var(--accent-strong)}
 .waiter-alert-content p{margin:3px 0 0;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.waiter-alert-ready{border-color:#3f8060;background:linear-gradient(100deg,#18382a,#1b241c)}
+.waiter-alert-ready .waiter-alert-content strong{color:#9ce0b7}
+.waiter-alert-actions,.order-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.button-ready{background:#20583b;border:1px solid #3f9063;color:#d9f9e5}
+.button-ready:hover{background:#286c49}
+.table-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}
+.table-tile.has-ready-order{border-color:#40845f;box-shadow:0 0 0 1px #48a97138}
+.ready-order-badge{font-style:normal;font-size:.66rem;line-height:1;padding:5px 7px;border-radius:99px;background:#286343;color:#d9f9e5;animation:ready-order-pulse 1.8s ease-in-out infinite}
+.order-row-actions{flex-direction:column;align-items:flex-end;flex-shrink:0}
+.order-delivered-button{font-size:.72rem;padding:6px 9px;white-space:nowrap}
+@keyframes ready-order-pulse{50%{box-shadow:0 0 0 4px #48a9712b}}
 @keyframes new-order-pulse{50%{box-shadow:0 0 0 4px #efa94a24}}
-@media(max-width:600px){.settings-grid{grid-template-columns:1fr}.settings-grid .form-span{grid-column:1/-1}.table-heading-tools{align-items:flex-end;flex-direction:column;gap:5px}.waiter-alert{align-items:flex-start;flex-direction:column}.waiter-alert>.button{width:100%}}
+@media(max-width:600px){.settings-grid{grid-template-columns:1fr}.settings-grid .form-span{grid-column:1/-1}.table-heading-tools{align-items:flex-end;flex-direction:column;gap:5px}.waiter-alert{align-items:flex-start;flex-direction:column}.waiter-alert>.button,.waiter-alert-actions{width:100%}.waiter-alert-actions>*{flex:1}.order-row-actions{align-items:flex-end}.order-delivered-button{white-space:normal}}
 .stock-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:13px;background:#171511}
 .stock-fields .form-row{margin:4px 0}
 .stock-badge,.stock-tag,.quick-stock{display:inline-flex;align-items:center;width:max-content;margin:5px 0;padding:3px 8px;border:1px solid #4c412f;border-radius:999px;background:#33291b;color:var(--accent-strong);font-size:.72rem;font-weight:700}
