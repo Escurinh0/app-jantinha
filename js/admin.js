@@ -1,6 +1,7 @@
 (function(){
   const S=JantinhaStore,J=Jantinha;
   const form=document.querySelector('#itemForm');
+  const sectorSelect=document.querySelector('#itemSector'),sectorOptions=['Churrasqueira','Cozinha','Bebidas','Churrasqueira/Cozinha'];
   let settings=S.getSettings();
   const settingFields={
     name:document.querySelector('#placeName'),tables:document.querySelector('#tableCount'),
@@ -33,6 +34,7 @@
   });
 
   function resetForm(){
+    [...sectorSelect.options].forEach(option=>{if(!sectorOptions.includes(option.value))option.remove();});
     form.reset();document.querySelector('#itemId').value='';document.querySelector('#itemTrackStock').checked=false;
     document.querySelector('#itemLowStockAlert').value='5';document.querySelector('#stockFields').classList.add('hidden');
     document.querySelector('#itemStockQty').required=false;document.querySelector('#itemFeedback').textContent='';form.classList.add('hidden');
@@ -57,7 +59,7 @@
       const canRestock=item.trackStock===true&&Number.isInteger(item.dailyStock)&&item.dailyStock>0;
       const toggle=item.trackStock!==true?`<button class="button ${item.soldOut?'button-primary':'button-secondary'}" data-toggle="${J.escape(item.id)}">${item.soldOut?'Repor':'Esgotar'}</button>`:
         (item.stockQty>0?`<button class="button ${item.soldOut?'button-primary':'button-secondary'}" data-toggle="${J.escape(item.id)}">${item.soldOut?'Reativar':'Esgotar'}</button>`:'');
-      return `<div class="admin-row"><div><strong>${J.escape(item.name)}</strong><small>${J.escape(item.category)} · ${J.escape(item.sector)}</small>${stockDisplay(item)}</div><strong>${J.money(item.price)}</strong><div class="admin-actions"><button class="button button-quiet" data-edit="${J.escape(item.id)}">Editar</button> ${toggle} ${canRestock?`<button class="button button-secondary" data-restock="${J.escape(item.id)}">Repor meta</button>`:''}</div><button class="button button-quiet" data-delete="${J.escape(item.id)}" aria-label="Excluir ${J.escape(item.name)}">Excluir</button></div>`;
+      return `<div class="admin-row"><div><strong>${J.escape(item.name)}</strong><small>${J.escape(item.category)}</small><span class="admin-sector-badge">Setor: ${J.escape(item.sector||'Churrasqueira/Cozinha')}</span>${stockDisplay(item)}</div><strong>${J.money(item.price)}</strong><div class="admin-actions"><button class="button button-quiet" data-edit="${J.escape(item.id)}">Editar</button> ${toggle} ${canRestock?`<button class="button button-secondary" data-restock="${J.escape(item.id)}">Repor meta</button>`:''}</div><button class="button button-quiet" data-delete="${J.escape(item.id)}" aria-label="Excluir ${J.escape(item.name)}">Excluir</button></div>`;
     }).join('');
   }
   function optionalInteger(input,label){
@@ -97,7 +99,9 @@
   function editItem(item){
     document.querySelector('#itemId').value=item.id;document.querySelector('#itemName').value=item.name;
     document.querySelector('#itemCategory').value=item.category;document.querySelector('#itemPrice').value=item.price;
-    document.querySelector('#itemSector').value=item.sector;document.querySelector('#itemDescription').value=item.description||'';
+    const sector=item.sector||'Churrasqueira/Cozinha';
+    if(!sectorOptions.includes(sector)&&![...sectorSelect.options].some(option=>option.value===sector)){const option=document.createElement('option');option.value=sector;option.textContent=sector;sectorSelect.append(option);}
+    sectorSelect.value=sector;document.querySelector('#itemDescription').value=item.description||'';
     document.querySelector('#itemSoldOut').checked=item.soldOut;document.querySelector('#itemTrackStock').checked=item.trackStock===true;
     document.querySelector('#itemStockQty').value=item.stockQty??'';document.querySelector('#itemDailyStock').value=item.dailyStock??'';
     document.querySelector('#itemLowStockAlert').value=item.lowStockAlert??5;
