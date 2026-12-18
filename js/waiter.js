@@ -7,7 +7,15 @@
   const slider=document.querySelector('#closeBillSlider');
   const modal=document.querySelector('#paymentModal');
   const toast=document.querySelector('#waiterToast');
-  let active=null,cart={},progress=0,dragging=false,dragOffset=0,snapshot=null,paymentInProgress=false,toastTimer=null;
+  const alertsBox=document.querySelector('#waiterAlerts');
+  const soundToggle=document.querySelector('#waiterSoundToggle');
+  const soundKey='jantinha:waiter:sound';
+  const seenOrderIds=new Set(S.getOrders().map(order=>order.id));
+  const unreadTables=new Set();
+  const pendingAlerts=[];
+  let soundEnabled=false;
+  try{soundEnabled=localStorage.getItem(soundKey)==='true';}catch(e){}
+  let active=null,cart={},progress=0,dragging=false,dragOffset=0,snapshot=null,paymentInProgress=false,toastTimer=null,audioContext=null,creatingOwnOrder=false;
 
   function openOrders(table){
     return S.getOrders().filter(o=>Number(o.table)===Number(table)&&o.status!=='Cancelado'&&!o.closedAt);
@@ -20,8 +28,48 @@
     document.querySelector('#tableSummary').textContent=`${busy.length} pedido${busy.length===1?'':'s'} em andamento`;
     grid.innerHTML=Array.from({length:n},(_,i)=>{
       const t=i+1,count=busy.filter(o=>Number(o.table)===t).length;
-      return `<button class="table-tile ${count?'busy':''} ${active===t?'selected':''}" data-table="${t}"><strong>Mesa ${t}</strong><span>${count?`${count} pedido${count===1?'':'s'} ativo${count===1?'':'s'}`:'Livre'}</span></button>`;
+      return `<button class="table-tile ${count?'busy':''} ${active===t?'selected':''} ${unreadTables.has(t)?'has-new-order':''}" data-table="${t}"><strong>Mesa ${t}${unreadTables.has(t)?'<em class="new-order-badge">Novo</em>':''}</strong><span>${count?`${count} pedido${count===1?'':'s'} ativo${count===1?'':'s'}`:'Livre'}</span></button>`;
     }).join('');
+  }
+  function renderAlerts(){
+    alertsBox.replaceChildren();
+    pendingAlerts.forEach(order=>{
+      const alert=document.createElement('article');alert.className='waiter-alert';
+      const content=document.createElement('div');content.className='waiter-alert-content';
+      const title=document.createElement('strong');title.textContent=`Novo pedido na Mesa ${order.table} — ${J.money(order.total)}`;
+      const items=document.createElement('p');items.textContent=(order.items||[]).map(item=>`${item.qty}× ${item.name}`).join(', ');
+      const action=document.createElement('button');action.type='button';action.className='button button-secondary';action.textContent='Ver mesa';action.dataset.alertOrder=order.id;action.dataset.table=String(order.table);
+      content.append(title,items);alert.append(content,action);alertsBox.append(alert);
+    });
+    alertsBox.classList.toggle('hidden',pendingAlerts.length===0);
+  }
+  function clearTableAlerts(table){
+    unreadTables.delete(Number(table));
+    for(let i=pendingAlerts.length-1;i>=0;i--)if(Number(pendingAlerts[i].table)===Number(table))pendingAlerts.splice(i,1);
+    renderAlerts();
+  }
+  function playNewOrderSignal(){
+    if(!soundEnabled)return;
+    try{
+      const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+      if(AudioContextClass){
+        audioContext??=new AudioContextClass();
+        if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
+        const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;
+        oscillator.type='sine';oscillator.frequency.setValueAtTime(880,now);
+        gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.16,now+.015);gain.gain.exponentialRampToValueAtTime(.0001,now+.22);
+        oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+.23);
+      }
+    }catch(e){}
+    try{if(typeof navigator.vibrate==='function')navigator.vibrate([120,60,120]);}catch(e){}
+  }
+  function notifyNewOrder(order){
+    if(active!==Number(order.table)||panel.classList.contains('hidden'))unreadTables.add(Number(order.table));
+    pendingAlerts.push(order);renderAlerts();renderTables();playNewOrderSignal();
+  }
+  function syncSoundToggle(){
+    soundToggle.textContent=`Alertas sonoros: ${soundEnabled?'Ligado':'Desligado'}`;
+    soundToggle.setAttribute('aria-pressed',String(soundEnabled));
   }
   function renderQuickMenu(){
     menu.innerHTML=S.getMenu().map(i=>{
@@ -63,7 +111,7 @@
     renderSlider();
   }
   function showTable(t){
-    active=t;cart={};panel.classList.remove('hidden');
+    active=t;clearTableAlerts(t);cart={};panel.classList.remove('hidden');
     document.querySelector('#activeTable').textContent=t;
     document.querySelector('#waiterNotes').value='';
     document.querySelector('#waiterFeedback').textContent='';
@@ -111,6 +159,8 @@
   }
 
   grid.addEventListener('click',e=>{const button=e.target.closest('[data-table]');if(button)showTable(Number(button.dataset.table));});
+  alertsBox.addEventListener('click',event=>{const button=event.target.closest('[data-alert-order]');if(button)showTable(Number(button.dataset.table));});
+  soundToggle.addEventListener('click',()=>{soundEnabled=!soundEnabled;try{localStorage.setItem(soundKey,String(soundEnabled));}catch(e){}syncSoundToggle();if(soundEnabled)playNewOrderSignal();});
   document.querySelector('#closeTablePanel').addEventListener('click',()=>panel.classList.add('hidden'));
   menu.addEventListener('click',e=>{const button=e.target.closest('[data-quick]');if(button){cart[button.dataset.quick]=(cart[button.dataset.quick]||0)+1;renderQuickMenu();}});
   document.querySelector('#sendWaiterOrder').addEventListener('click',()=>{
@@ -126,8 +176,12 @@
       document.querySelector('#waiterFeedback').textContent=message;showToast(message);return;
     }
     const total=items.reduce((sum,i)=>sum+i.price*i.qty,0);
-    const result=S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});
+    creatingOwnOrder=true;
+    let result;
+    try{result=S.addOrder({table:active,items,notes:document.querySelector('#waiterNotes').value.trim(),total});}
+    finally{creatingOwnOrder=false;}
     if(result?.error){document.querySelector('#waiterFeedback').textContent=result.error;showToast(result.error);return;}
+    if(result?.id)seenOrderIds.add(result.id);
     cart={};renderQuickMenu();document.querySelector('#waiterNotes').value='';
     document.querySelector('#waiterFeedback').textContent='Pedido enviado para a cozinha.';renderOrders();
   });
@@ -160,6 +214,14 @@
     const button=event.target.closest('[data-payment]');if(button)completePayment(button.dataset.payment);
   });
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.classList.contains('hidden'))closePayment();});
-  S.onChange(()=>{renderTables();renderQuickMenu();if(active!==null)renderOrders();else renderSlider();});
-  renderTables();renderOrders();renderSlider();
+  S.onChange(()=>{
+    S.getOrders().forEach(order=>{
+      if(!seenOrderIds.has(order.id)){
+        seenOrderIds.add(order.id);
+        if(!creatingOwnOrder&&order.status!=='Cancelado'&&!order.closedAt)notifyNewOrder(order);
+      }
+    });
+    renderTables();renderQuickMenu();if(active!==null)renderOrders();else renderSlider();
+  });
+  syncSoundToggle();renderTables();renderOrders();renderSlider();renderAlerts();
 })();

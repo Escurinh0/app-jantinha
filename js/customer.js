@@ -1,5 +1,6 @@
 (function(){
   const S=JantinhaStore,J=Jantinha;
+  const tablePicker=document.querySelector('#tablePicker');
   const tableIndicator=document.querySelector('#tableIndicator');
   const cats=document.querySelector('#categories');
   const grid=document.querySelector('#menuGrid');
@@ -16,14 +17,15 @@
     const mesa=Number(raw),tables=Number(S.getSettings().tables);
     return Number.isSafeInteger(mesa)&&mesa>=1&&mesa<=tables?mesa:null;
   }
-  function hasMesaParameter(){return new URLSearchParams(location.search).has('mesa');}
   function renderTableIndicator(){
     const mesa=getMesaFromUrl();
     if(mesa===null){
+      tablePicker.hidden=true;
       tableIndicator.className='muted';
-      tableIndicator.textContent='Escaneie o QR Code da sua mesa para fazer o pedido.';
+      tableIndicator.textContent='';
       return;
     }
+    tablePicker.hidden=false;
     tableIndicator.className='status-pill';
     tableIndicator.textContent=`Mesa ${mesa}`;
   }
@@ -87,7 +89,7 @@
   document.querySelector('#noteChips').addEventListener('click',event=>{const chip=event.target.closest('.chip');if(chip)chip.classList.toggle('selected');});
   document.querySelector('#sendOrder').addEventListener('click',()=>{
     const table=getMesaFromUrl();
-    if(table===null){feedback.textContent='Escaneie o QR Code da sua mesa para enviar o pedido.';return;}
+    if(table===null){feedback.textContent='Mesa não identificada. Abra pelo QR Code da mesa para enviar.';return;}
     const lines=Object.values(cart);
     if(!lines.length)return;
     const currentMenu=new Map(S.getMenu().map(item=>[item.id,item]));
@@ -115,9 +117,8 @@
     const menuById=new Map(S.getMenu().map(item=>[item.id,item]));
     Object.keys(cart).forEach(id=>{if(menuById.has(id))cart[id].item=menuById.get(id);});
     renderCart();renderMenu();
-    const mesa=getMesaFromUrl(),issue=cartAvailabilityIssue();
+    const issue=cartAvailabilityIssue();
     if(issue)feedback.textContent=issue;
-    else if(hasMesaParameter()&&mesa===null)feedback.textContent='Esta mesa não está mais cadastrada. Reescaneie o QR Code da sua mesa.';
     else if(/esgotado|não está mais disponível|não está mais cadastrada|Estoque insuficiente/.test(feedback.textContent))feedback.textContent='';
   });
   renderTableIndicator();renderCategories();renderMenu();renderCart();

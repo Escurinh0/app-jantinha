@@ -3,7 +3,7 @@
   const form=document.querySelector('#itemForm');
   let settings=S.getSettings();
   const settingFields={
-    name:document.querySelector('#placeName'),tables:document.querySelector('#tableCount'),pin:document.querySelector('#pin'),
+    name:document.querySelector('#placeName'),tables:document.querySelector('#tableCount'),
     openTime:document.querySelector('#openTime'),dayCutoffTime:document.querySelector('#dayCutoffTime'),autoCloseDay:document.querySelector('#autoCloseDay')
   };
 
@@ -11,7 +11,6 @@
     settings=S.getSettings();
     settingFields.name.value=settings.name||'';
     settingFields.tables.value=settings.tables;
-    settingFields.pin.value=settings.pin||'';
     settingFields.openTime.value=settings.openTime||'18:00';
     settingFields.dayCutoffTime.value=settings.dayCutoffTime||'08:00';
     settingFields.autoCloseDay.checked=settings.autoCloseDay!==false;
@@ -19,12 +18,10 @@
   populateSettings();
   document.querySelector('#settingsForm').addEventListener('submit',async event=>{
     event.preventDefault();
-    const file=document.querySelector('#logoFile').files[0];
-    let logo=S.getSettings().logo;
-    if(file)logo=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file);});
+    const currentSettings=S.getSettings();
     S.saveSettings({
-      name:settingFields.name.value.trim(),tables:Math.max(1,Math.trunc(Number(settingFields.tables.value))),pin:settingFields.pin.value,
-      openTime:settingFields.openTime.value||'18:00',dayCutoffTime:settingFields.dayCutoffTime.value||'08:00',autoCloseDay:settingFields.autoCloseDay.checked,logo
+      name:settingFields.name.value.trim(),tables:Math.max(1,Math.trunc(Number(settingFields.tables.value))),pin:currentSettings.pin,
+      openTime:settingFields.openTime.value||'18:00',dayCutoffTime:settingFields.dayCutoffTime.value||'08:00',autoCloseDay:settingFields.autoCloseDay.checked,logo:currentSettings.logo||'assets/logo.jpg'
     });
     document.querySelector('#settingsFeedback').textContent='Configurações salvas neste navegador.';
     renderQrs();renderDayDashboard();
