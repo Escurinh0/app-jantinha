@@ -5,6 +5,13 @@
   function read(key){try{return localStorage.getItem(key)==='true';}catch(error){return false;}}
   function write(key,value){try{localStorage.setItem(key,String(Boolean(value)));}catch(error){}}
   const panels={kitchen:{key:'jantinha:kitchen:notifications',name:'kitchen'},waiter:{key:'jantinha:waiter:notifications',name:'waiter'}};
+  // Os painéis compartilham uma inscrição do navegador. Ordene gravações e remoções.
+  let changes=Promise.resolve(),signingOut=false,restoring=null;
+  function queueChange(task){
+    const result=changes.then(task);
+    changes=result.catch(()=>{});
+    return result;
+  }
   function urlBase64ToUint8Array(value){const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/'),raw=atob(base64);return Uint8Array.from(raw,char=>char.charCodeAt(0));}
   function panelRoleAllowed(panel){const role=window.JantinhaAuth?.getRole?.();return panel==='kitchen'?role==='admin'||role==='kitchen':panel==='waiter'?role==='admin'||role==='waiter':false;}
   async function pushContext(){
@@ -21,7 +28,7 @@
     const savedSector=sectorFilter??localStorage.getItem('jantinha:kitchen:sector')??'Todos';
     const {error}=await store.client.rpc('upsert_push_subscription',{p_endpoint:json.endpoint,p_p256dh:json.keys.p256dh,p_auth:json.keys.auth,p_panel:panel,p_sector_filter:panel==='kitchen'?savedSector:null,p_user_agent:navigator.userAgent||null});
     if(error)throw error;
-    return {ok:true,endpoint:json.endpoint};
+    return {ok:true};
   }
   async function removeSubscription(panel){
     const context=await pushContext();if(!context)return {ok:false,reason:'unsupported'};
@@ -32,7 +39,12 @@
   }
   async function syncPanel(panel,sectorFilter){
     const prefs=panels[panel];if(!prefs||!read(prefs.key)||!('Notification'in window)||Notification.permission!=='granted')return {ok:false,reason:'disabled'};
-    try{return await saveSubscription(panel,sectorFilter);}catch(error){return {ok:false,reason:error?.message||'subscription-sync-failed',error};}
+    try{
+      return await queueChange(()=>{
+        if(signingOut||!read(prefs.key)||Notification.permission!=='granted')return {ok:false,reason:'disabled'};
+        return saveSubscription(panel,sectorFilter);
+      });
+    }catch(error){return {ok:false,reason:error?.message||'subscription-sync-failed',error};}
   }
   async function enableNotifications(key,panel,sectorFilter){
     write(key,true);
@@ -45,7 +57,7 @@
     return {permission,push};
   }
   function setNotificationsEnabled(key,value){write(key,value);}
-  async function disablePush(panel){try{return await removeSubscription(panel);}catch(error){return {ok:false,reason:error?.message||'unsubscribe-failed',error};}}
+  async function disablePush(panel){try{return await queueChange(()=>removeSubscription(panel));}catch(error){return {ok:false,reason:error?.message||'unsubscribe-failed',error};}}
   async function updateSectorFilter(value){return syncPanel('kitchen',value);}
   function isIOSStandalone(){return !navigator.standalone&&/iPhone|iPad|iPod/i.test(navigator.userAgent||'');}
   async function testPush(panel){
@@ -93,12 +105,33 @@
     if(enabled)request();report();
     return {get enabled(){return enabled;},set};
   }
-  function handleRoleChange(role){
-    const panel=document.body.dataset.teamRole;
-    if(!role||(panel!=='kitchen'&&panel!=='waiter'))return;
-    syncPanel(panel).then(result=>{if(!result.ok&&result.reason!=='disabled'&&result.reason!=='not-authenticated')console.info('Inscrição Web Push não sincronizada:',result.reason);});
+  function restorePush(){
+    const role=window.JantinhaAuth?.getRole?.(),page=document.body.dataset.teamRole;
+    if(signingOut||window.JantinhaStore?.mode!=='supabase'||!['admin','kitchen','waiter'].includes(page))return;
+    if(role!=='admin'&&role!==page)return;
+    if(restoring)return restoring;
+    // Revalide também ao entrar pelo Admin, sem pedir permissão ou reativar alertas desligados.
+    const enabled=Object.keys(panels).filter(panel=>panelRoleAllowed(panel)&&read(panels[panel].key));
+    restoring=Promise.all(enabled.map(async panel=>{
+      const result=await syncPanel(panel);
+      if(!result.ok&&!['disabled','not-authenticated'].includes(result.reason)){
+        console.info('Não foi possível sincronizar os alertas do painel.',panel);
+      }
+    })).finally(()=>{restoring=null;});
+    return restoring;
   }
-  async function removeOnSignOut(){try{return await removeSubscription(null);}catch(error){return {ok:false,reason:error?.message||'unsubscribe-failed',error};}}
+  function handleRoleChange(role){
+    if(!role)return;
+    signingOut=false;
+    return restorePush();
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')restorePush();});
+  window.addEventListener('pageshow',event=>{if(event.persisted)restorePush();});
+  window.addEventListener('online',restorePush);
+  async function removeOnSignOut(){
+    signingOut=true;
+    return disablePush(null);
+  }
   function addIOSHint(){
     if(!isIOSStandalone())return;
     const anchor=document.querySelector('#soundHint')||document.querySelector('#waiterAlertHint');if(!anchor||document.querySelector('#iosPushHint'))return;
@@ -107,4 +140,3 @@
   addIOSHint();
   window.JantinhaNotifications={read,enableNotifications,setNotificationsEnabled,show,createWakeLock,syncPanel,updateSectorFilter,disablePush,testPush,isIOSStandalone,removeOnSignOut,handleRoleChange,VAPID_PUBLIC_KEY};
 })();
-
