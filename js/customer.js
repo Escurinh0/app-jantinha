@@ -10,6 +10,17 @@
   const notes=document.querySelector('#notes');
   const feedback=document.querySelector('#orderFeedback');
   let category='Jantinhas',cart={};
+  const thumbnails={jantinha:'./assets/plate-jantinha.svg',espetinho:'./assets/plate-espetinho.svg',bebida:'./assets/plate-bebida.svg'};
+  const neutralIcon='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="24" cy="24" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 10v12m-3-12v8q0 4 3 4t3-4v-8m28 0v27m0-27q-5 5-5 13h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function thumbnail(item){
+    let kind=null;
+    try{kind=window.JantinhaPlate3D?.classifyMenuItem(item)||null;}catch(error){}
+    const src=thumbnails[kind];
+    return '<span class="menu-thumbnail" aria-hidden="true">'+(src?'<img src="'+src+'" alt="" width="56" height="56">':neutralIcon)+'</span>';
+  }
+  function syncPlate(){
+    try{if(window.JantinhaPlate3D)window.JantinhaPlate3D.updateFromCart(Object.values(cart));}catch(error){}
+  }
 
   function getMesaFromUrl(){
     const raw=new URLSearchParams(location.search).get('mesa');
@@ -48,7 +59,7 @@
       const controlled=i.trackStock===true,remaining=Number.isInteger(i.stockQty)?i.stockQty:0;
       const soldOut=i.soldOut||(controlled&&remaining<=0),atLimit=controlled&&(cart[i.id]?.qty||0)>=remaining;
       const stockNote=controlled&&!soldOut&&remaining<=Number(i.lowStockAlert??5)?`<small class="stock-badge">Restam ${remaining}</small>`:'';
-      return `<article class="menu-item"><div><h3>${J.escape(i.name)} ${soldOut?'<span class="sold-out">• esgotado</span>':''}</h3><p>${J.escape(i.description||'')}</p>${stockNote}<span class="price">${J.money(i.price)}</span></div><button class="button ${soldOut||atLimit?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${soldOut||atLimit?'disabled':''}>${soldOut?'Esgotado':atLimit?'Limite no carrinho':'+ Adicionar'}</button></article>`;
+      return `<article class="menu-item">${thumbnail(i)}<div class="menu-item-details"><h3>${J.escape(i.name)} ${soldOut?'<span class="sold-out">• esgotado</span>':''}</h3><p>${J.escape(i.description||'')}</p>${stockNote}<span class="price">${J.money(i.price)}</span></div><button class="button ${soldOut||atLimit?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${soldOut||atLimit?'disabled':''}>${soldOut?'Esgotado':atLimit?'Limite no carrinho':'+ Adicionar'}</button></article>`;
     }).join(''):'<p class="muted">Ainda não há itens nesta categoria.</p>';
   }
   function renderCart(){
@@ -58,6 +69,7 @@
     else cartItems.innerHTML=lines.map(line=>`<div class="cart-line"><span>${J.escape(line.item.name)}<br><small class="muted">${J.money(line.item.price)}</small></span><span class="qty-control"><button data-qty="${J.escape(line.item.id)}" data-delta="-1" aria-label="Remover um">−</button><b>${line.qty}</b><button data-qty="${J.escape(line.item.id)}" data-delta="1" aria-label="Adicionar um">+</button></span><strong>${J.money(line.item.price*line.qty)}</strong></div>`).join('');
     cartTotal.textContent=J.money(lines.reduce((sum,line)=>sum+line.item.price*line.qty,0));
     document.querySelector('#sendOrder').disabled=!lines.length;
+    syncPlate();
   }
 
   cats.addEventListener('click',event=>{
@@ -85,7 +97,7 @@
     renderMenu();
     if(!cartAvailabilityIssue())feedback.textContent='';
   });
-  document.querySelector('#clearCart').addEventListener('click',()=>{cart={};renderCart();feedback.textContent='';});
+  document.querySelector('#clearCart').addEventListener('click',()=>{cart={};renderCart();renderMenu();feedback.textContent='';});
   document.querySelector('#noteChips').addEventListener('click',event=>{const chip=event.target.closest('.chip');if(chip)chip.classList.toggle('selected');});
   document.querySelector('#sendOrder').addEventListener('click',async()=>{
     const table=getMesaFromUrl();
@@ -113,7 +125,7 @@
     if(result?.error){feedback.textContent=result.error;return;}
     cart={};notes.value='';document.querySelectorAll('.chip.selected').forEach(chip=>chip.classList.remove('selected'));
     renderCart();renderMenu();feedback.textContent=`Pedido da mesa ${table} enviado à cozinha. Obrigado!`;
-    window.scrollTo({top:document.querySelector('#cart').offsetTop-80,behavior:'smooth'});
+    document.querySelector('#cart').scrollIntoView({block:'start'});
   });
 
   S.onChange(()=>{
@@ -125,5 +137,6 @@
     if(issue)feedback.textContent=issue;
     else if(/esgotado|não está mais disponível|não está mais cadastrada|Estoque insuficiente/.test(feedback.textContent))feedback.textContent='';
   });
+  window.addEventListener('jantinha:plate-ready',()=>{renderMenu();syncPlate();});
   renderTableIndicator();renderCategories();renderMenu();renderCart();
 })();

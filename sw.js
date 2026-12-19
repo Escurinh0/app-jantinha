@@ -1,13 +1,14 @@
-const CACHE = 'jantinha-quintal-v18-logo3-brand';
+const CACHE = 'jantinha-quintal-v19-plate3d';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
-  './css/theme.css', './js/store.js', './js/app.js', './js/customer.js', './js/waiter.js',
+  './css/theme.css', './js/store.js', './js/app.js', './js/customer.js', './js/plate-3d.js', './js/waiter.js',
   './js/kitchen.js', './js/admin.js', './js/auth-gate.js', './js/install-app.js',
   './js/register-sw.js', './js/supabase-config.js', './js/notifications.js',
   './assets/logo-round.png?v=logo3',
   './assets/icon-192.png?v=logo3', './assets/icon-512.png?v=logo3',
-  './assets/icon-maskable-512.png?v=logo3', './assets/apple-touch-icon.png?v=logo3', './assets/logo.jpg'
+  './assets/icon-maskable-512.png?v=logo3', './assets/apple-touch-icon.png?v=logo3', './assets/logo.jpg',
+  './assets/plate-jantinha.svg', './assets/plate-espetinho.svg', './assets/plate-bebida.svg'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(Promise.all([caches.open(CACHE).then(cache => cache.addAll(CORE)), self.skipWaiting()]));
@@ -63,4 +64,3 @@ self.addEventListener('fetch', event => {
     return response;
   })));
 });
-
