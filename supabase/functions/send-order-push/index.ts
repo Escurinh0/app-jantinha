@@ -17,8 +17,9 @@ type OrderRow = { id: string; table_number: number; items: Array<Record<string, 
 
 function corsHeaders(origin: string | null): HeadersInit {
   const headers: Record<string, string> = {
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-push-secret",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-push-secret",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
@@ -219,33 +220,32 @@ async function handleTest(body: Record<string, unknown>, authorization: string |
 
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin");
-  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
-  if (request.method !== "POST") return response({ ok: false, error: "Método não permitido." }, 405, origin);
-  if (!SERVICE_ROLE_KEY) return response({ ok: false, error: "SUPABASE_SERVICE_ROLE_KEY não está configurada." }, 500, origin);
-  let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return response({ ok: false, error: "JSON inválido." }, 400, origin); }
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(origin) });
+  try {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) return response({ ok: false, error: "Origem não permitida." }, 403, origin);
+    if (request.method !== "POST") return response({ ok: false, error: "Método não permitido." }, 405, origin);
+    if (!SERVICE_ROLE_KEY) return response({ ok: false, error: "SUPABASE_SERVICE_ROLE_KEY não está configurada." }, 500, origin);
+    let body: Record<string, unknown>;
+    try { body = await request.json(); } catch { return response({ ok: false, error: "JSON inválido." }, 400, origin); }
 
-  if (body.action === "test") {
-    try {
+    if (body.action === "test") {
       const result = await handleTest(body, request.headers.get("authorization"));
       return response(result.body, Number(result.status), origin);
-    } catch (error) {
-      return response({ ok: false, sent: 0, failed: 1, error: error instanceof Error ? error.message : String(error) }, 500, origin);
     }
-  }
 
-  const expectedSecret = Deno.env.get("PUSH_WEBHOOK_SECRET") ?? "";
-  const suppliedSecret = request.headers.get("x-push-secret") ?? "";
-  if (!expectedSecret || !await constantTimeEqual(suppliedSecret, expectedSecret)) {
-    return response({ ok: false, error: "Webhook não autorizado." }, 401, origin);
-  }
-  const record = body.record as OrderRow | undefined;
-  if (!record?.id || !Array.isArray(record.items)) return response({ ok: false, error: "Registro do pedido inválido." }, 400, origin);
-  try {
+    const expectedSecret = Deno.env.get("PUSH_WEBHOOK_SECRET") ?? "";
+    const suppliedSecret = request.headers.get("x-push-secret") ?? "";
+    if (!expectedSecret || !await constantTimeEqual(suppliedSecret, expectedSecret)) {
+      return response({ ok: false, error: "Webhook não autorizado." }, 401, origin);
+    }
+    const record = body.record as OrderRow | undefined;
+    if (!record?.id || !Array.isArray(record.items)) return response({ ok: false, error: "Registro do pedido inválido." }, 400, origin);
     const result = await sendForOrder(record, String(body.type ?? ""), (body.old_record as Partial<OrderRow>) ?? null);
     return response({ ok: true, ...result }, 200, origin);
   } catch (error) {
-    return response({ ok: false, error: error instanceof Error ? error.message : String(error) }, 500, origin);
+    const errorName = error instanceof Error ? error.name : "Error";
+    console.error("send-order-push handler error", errorName);
+    return response({ ok: false, error: "Falha interna ao processar Web Push.", errorName }, 500, origin);
   }
 });
 

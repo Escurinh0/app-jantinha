@@ -1,4 +1,4 @@
-const CACHE = 'jantinha-quintal-v15-webpush';
+const CACHE = 'jantinha-quintal-v16-webpush-cors';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',

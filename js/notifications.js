@@ -52,9 +52,20 @@
     if(!['kitchen','waiter'].includes(panel))return {attempted:false,ok:false,reason:'invalid-panel'};
     const context=await pushContext();if(!context)return {attempted:false,ok:false,reason:'local-or-offline'};
     const subscription=await context.registration.pushManager.getSubscription();if(!subscription)return {attempted:true,ok:false,reason:'no-subscription'};
-    const {data,error}=await context.store.client.functions.invoke('send-order-push',{body:{action:'test',panel,endpoint:subscription.endpoint}});
-    if(error){let reason=error.message||'function-error';try{const body=await error.context?.json?.();reason=body?.error||body?.message||reason;}catch(readError){}return {attempted:true,ok:false,reason};}
-    return {attempted:true,...(data||{ok:false,reason:'empty-response'})};
+    try{
+      const {data,error}=await context.store.client.functions.invoke('send-order-push',{body:{action:'test',panel,endpoint:subscription.endpoint}});
+      if(error){
+        const status=Number(error.context?.status||error.status)||null;let detail='';
+        try{const response=error.context?.clone?error.context.clone():error.context,body=await response?.json?.();detail=body?.error||body?.message||'';}catch(readError){}
+        if(status)return {attempted:true,ok:false,status,reason:`HTTP ${status}${detail?`: ${detail}`:''}`};
+        const kind=/FunctionsFetchError|TypeError/i.test(`${error.name||''} ${error.message||''}`)?'CORS/rede sem resposta HTTP':'Falha sem resposta HTTP';
+        return {attempted:true,ok:false,reason:`${kind}${error.name?` (${error.name})`:''}: ${error.message||'erro desconhecido'}`};
+      }
+      return {attempted:true,...(data||{ok:false,reason:'empty-response'})};
+    }catch(error){
+      const kind=/FunctionsFetchError|TypeError/i.test(`${error?.name||''} ${error?.message||''}`)?'CORS/rede sem resposta HTTP':'Falha sem resposta HTTP';
+      return {attempted:true,ok:false,reason:`${kind}${error?.name?` (${error.name})`:''}: ${error?.message||'erro desconhecido'}`};
+    }
   }
   async function show({enabledKey,title,body='',tag,url='./cozinha.html',dedupeTag}){
     if(!read(enabledKey)||!('Notification'in window)||Notification.permission!=='granted')return false;
