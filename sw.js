@@ -1,4 +1,4 @@
-const CACHE = 'jantinha-quintal-v21-push-resync';
+const CACHE = 'jantinha-quintal-v22-alert-vibration';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
@@ -42,7 +42,8 @@ self.addEventListener('push', event => {
   const options={
     body:String(payload.body||payload.message||'Há um novo aviso da equipe.'),
     icon:payload.icon||'./assets/icon-192.png?v=logo3',badge:payload.badge||'./assets/icon-192.png?v=logo3',
-    vibrate:[200,100,200],tag:String(payload.tag||`jantinha-push-${Date.now()}`),renotify:true,
+    vibrate:Array.isArray(payload.vibrate)?payload.vibrate:[400,150,400,150,400],
+    tag:String(payload.tag||`jantinha-push-${Date.now()}`),renotify:true,silent:false,
     data:{url:destination}
   };
   event.waitUntil(self.registration.showNotification(String(payload.title||'Jantinha do Quintal'),options));

@@ -8,6 +8,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://127.0.0.1:8000",
 ]);
 const ICON = "https://escurinh0.github.io/app-jantinha/assets/icon-192.png?v=logo2";
+const ALERT_OPTIONS = { vibrate: [400, 150, 400, 150, 400], silent: false, renotify: true };
 
 type SubscriptionRow = {
   id: string; user_id: string; role: "admin" | "waiter" | "kitchen"; endpoint: string;
@@ -162,7 +163,7 @@ async function sendForOrder(record: OrderRow, type: string, oldRecord: Partial<O
   const expired: SubscriptionRow[] = [];
   for (const { row, payload } of matching) {
     const result = await sendOne(server, row, {
-      ...payload, icon: ICON, badge: ICON, vibrate: [200, 100, 200], renotify: true,
+      ...payload, icon: ICON, badge: ICON, ...ALERT_OPTIONS,
       data: { url: payload.url },
     });
     if (result.ok) sent++;
@@ -209,7 +210,7 @@ async function handleTest(body: Record<string, unknown>, authorization: string |
     const result = await sendOne(server, row, {
       title, body: "Web Push chegou ao serviço de notificações.", url,
       tag: `webpush-test-${panel}-${Date.now()}`, icon: ICON, badge: ICON,
-      vibrate: [200, 100, 200], renotify: true, data: { url },
+      ...ALERT_OPTIONS, data: { url },
     });
     if (result.ok) sent++;
     else { failed++; if (result.gone) expired.push(row); }
@@ -248,4 +249,3 @@ Deno.serve(async (request: Request) => {
     return response({ ok: false, error: "Falha interna ao processar Web Push.", errorName }, 500, origin);
   }
 });
-

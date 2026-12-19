@@ -76,7 +76,6 @@
     if(!soundEnabled&&!force)return;
     if(!audio||audio.state!=='running')showPermissionHint(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
     try{if(audio?.state==='running'){const now=audio.currentTime;[0,.23,.46].forEach((delay,i)=>{const osc=audio.createOscillator(),gain=audio.createGain();osc.type='sine';osc.frequency.value=[880,1046,1318][i];gain.gain.setValueAtTime(.0001,now+delay);gain.gain.exponentialRampToValueAtTime(.22,now+delay+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+delay+.18);osc.connect(gain);gain.connect(audio.destination);osc.start(now+delay);osc.stop(now+delay+.2);});}}catch(error){}
-    try{if(typeof navigator.vibrate==='function')navigator.vibrate([200,100,200]);}catch(error){}
   }
   function orderSummary(order){const items=(order.items||[]).map(item=>`${item.qty}× ${item.name||'Item'}`);return items.length>2?`${items.slice(0,2).join(', ')} +${items.length-2} itens`:items.join(', ')||'Itens do pedido';}
   function notifyNativeOrder(order){notifications?.show({enabledKey:notificationKey,title:`Novo pedido — Mesa ${order.table}`,body:orderSummary(order),tag:`order-new-kitchen-${orderKey(order)}`,url:'./cozinha.html'});}
@@ -127,6 +126,7 @@
     notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
     if(!soundEnabled){const removed=await notifications?.disablePush?.('kitchen');setSoundHint(removed?.ok===false?`Alertas desligados; não foi possível remover a inscrição: ${removed.reason}`:'Alertas sonoros e notificações desativados.');return;}
     const permissionPromise=notifications?.enableNotifications(notificationKey,'kitchen',sector);
+    notifications?.vibrateAlert?.();
     registerAudioUnlock();const unlocked=await unlockAudio();if(unlocked)beep();
     const result=await permissionPromise;showPermissionHint(result?.permission||'unsupported');
     if(result?.permission==='granted'&&result.push?.ok)setSoundHint('Alertas ativos e inscrição Web Push sincronizada para o setor selecionado.');
@@ -177,4 +177,3 @@
   setInterval(()=>{document.querySelectorAll('[data-timer]').forEach(element=>{const order=S.getOrders().find(item=>item.id===element.dataset.timer);if(order){element.textContent=J.timeAgo(order.createdAt);element.closest('.ticket').classList.toggle('late',(Date.now()-new Date(order.createdAt).getTime())/60000>15);}});},10000);
   render();
 })();
-

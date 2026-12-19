@@ -94,7 +94,6 @@
         oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+.23);
       }else showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
     }catch(e){}
-    try{if(typeof navigator.vibrate==='function')navigator.vibrate([120,60,120]);}catch(e){}
   }
   function playReadyOrderSignal(){
     if(!soundEnabled)return;
@@ -109,7 +108,6 @@
         });
       }else showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');
     }catch(e){}
-    try{if(typeof navigator.vibrate==='function')navigator.vibrate([180,80,180]);}catch(e){}
   }
   function notifyNewOrder(order){
     if(active!==Number(order.table)||panel.classList.contains('hidden'))unreadTables.add(Number(order.table));
@@ -244,6 +242,7 @@
     try{localStorage.setItem(soundKey,String(soundEnabled));localStorage.setItem(notificationKey,String(notificationsEnabled));}catch(error){}
     notifications?.setNotificationsEnabled(notificationKey,notificationsEnabled);syncSoundToggle();
     if(!soundEnabled){const removed=await notifications?.disablePush?.('waiter');setAlertHint(removed?.ok===false?`Alertas desligados; não foi possível remover a inscrição: ${removed.reason}`:'Alertas sonoros e notificações desativados.');return;}
+    notifications?.vibrateAlert?.();
     const permissionPromise=notifications?.enableNotifications(notificationKey,'waiter');registerAudioUnlock();await unlockAudio();playNewOrderSignal();
     const result=await permissionPromise;showAlertPermission(result?.permission||'unsupported');
     if(result?.permission==='granted'&&result.push?.ok)setAlertHint('Alertas ativos e inscrição Web Push sincronizada.');
@@ -349,4 +348,3 @@
   if(soundEnabled){registerAudioUnlock();showAlertPermission(notificationsEnabled&&'Notification'in window?Notification.permission:'default');}
   syncSoundToggle();renderTables();renderOrders();renderSlider();renderAlerts();
 })();
-

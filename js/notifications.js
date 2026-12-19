@@ -79,9 +79,15 @@
       return {attempted:true,ok:false,reason:`${kind}${error?.name?` (${error.name})`:''}: ${error?.message||'erro desconhecido'}`};
     }
   }
+  const alertPattern=[400,150,400,150,400];
+  function vibrateAlert(){
+    try{navigator.vibrate?.(alertPattern);}catch{/* O alerta visual continua disponível. */}
+  }
   async function show({enabledKey,title,body='',tag,url='./cozinha.html',dedupeTag}){
-    if(!read(enabledKey)||!('Notification'in window)||Notification.permission!=='granted')return false;
-    const options={body,icon:notificationIcon,badge:notificationIcon,vibrate:[200,100,200],tag:String(dedupeTag||tag||`jantinha-${Date.now()}`),renotify:true,data:{url}};
+    if(!read(enabledKey))return false;
+    vibrateAlert();
+    if(!('Notification'in window)||Notification.permission!=='granted')return false;
+    const options={body,icon:notificationIcon,badge:notificationIcon,vibrate:alertPattern,silent:false,tag:String(dedupeTag||tag||`jantinha-${Date.now()}`),renotify:true,data:{url}};
     try{
       if('serviceWorker'in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,options);return true;}
       new Notification(title,options);return true;
@@ -138,5 +144,5 @@
     const hint=document.createElement('small');hint.id='iosPushHint';hint.className='muted small ios-push-hint';hint.textContent='No iPhone, instale o app na Tela de Início pelo Safari (iOS 16.4+) para receber notificações com a tela bloqueada.';anchor.insertAdjacentElement('afterend',hint);
   }
   addIOSHint();
-  window.JantinhaNotifications={read,enableNotifications,setNotificationsEnabled,show,createWakeLock,syncPanel,updateSectorFilter,disablePush,testPush,isIOSStandalone,removeOnSignOut,handleRoleChange,VAPID_PUBLIC_KEY};
+  window.JantinhaNotifications={read,enableNotifications,setNotificationsEnabled,show,vibrateAlert,createWakeLock,syncPanel,updateSectorFilter,disablePush,testPush,isIOSStandalone,removeOnSignOut,handleRoleChange,VAPID_PUBLIC_KEY};
 })();
