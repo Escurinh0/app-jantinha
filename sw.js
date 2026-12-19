@@ -1,4 +1,4 @@
-const CACHE = 'jantinha-quintal-v17-logo3';
+const CACHE = 'jantinha-quintal-v18-logo3-brand';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
