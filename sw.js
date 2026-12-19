@@ -1,4 +1,4 @@
-const CACHE = 'jantinha-quintal-v19-plate3d';
+const CACHE = 'jantinha-quintal-v20-plate3d-models';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
@@ -8,7 +8,8 @@ const CORE = [
   './assets/logo-round.png?v=logo3',
   './assets/icon-192.png?v=logo3', './assets/icon-512.png?v=logo3',
   './assets/icon-maskable-512.png?v=logo3', './assets/apple-touch-icon.png?v=logo3', './assets/logo.jpg',
-  './assets/plate-jantinha.svg', './assets/plate-espetinho.svg', './assets/plate-bebida.svg'
+  './assets/plate-jantinha.svg', './assets/plate-espetinho.svg', './assets/plate-bebida.svg',
+  './assets/models/plate.glb', './assets/models/can.glb', './assets/models/skewer.glb'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(Promise.all([caches.open(CACHE).then(cache => cache.addAll(CORE)), self.skipWaiting()]));

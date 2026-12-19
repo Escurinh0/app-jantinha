@@ -59,7 +59,7 @@
       const controlled=i.trackStock===true,remaining=Number.isInteger(i.stockQty)?i.stockQty:0;
       const soldOut=i.soldOut||(controlled&&remaining<=0),atLimit=controlled&&(cart[i.id]?.qty||0)>=remaining;
       const stockNote=controlled&&!soldOut&&remaining<=Number(i.lowStockAlert??5)?`<small class="stock-badge">Restam ${remaining}</small>`:'';
-      return `<article class="menu-item">${thumbnail(i)}<div class="menu-item-details"><h3>${J.escape(i.name)} ${soldOut?'<span class="sold-out">• esgotado</span>':''}</h3><p>${J.escape(i.description||'')}</p>${stockNote}<span class="price">${J.money(i.price)}</span></div><button class="button ${soldOut||atLimit?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${soldOut||atLimit?'disabled':''}>${soldOut?'Esgotado':atLimit?'Limite no carrinho':'+ Adicionar'}</button></article>`;
+      return `<article class="menu-item">${thumbnail(i)}<div class="menu-item-details"><div class="menu-title"><h3>${J.escape(i.name)} ${soldOut?'<span class="sold-out">• esgotado</span>':''}</h3>${stockNote}<span class="price">${J.money(i.price)}</span></div>${i.description?`<p>${J.escape(i.description)}</p>`:''} </div><button class="button ${soldOut||atLimit?'button-quiet':'button-secondary'}" data-add="${J.escape(i.id)}" ${soldOut||atLimit?'disabled':''}>${soldOut?'Esgotado':atLimit?'Limite no carrinho':'+ Adicionar'}</button></article>`;
     }).join(''):'<p class="muted">Ainda não há itens nesta categoria.</p>';
   }
   function renderCart(){
@@ -74,7 +74,12 @@
 
   cats.addEventListener('click',event=>{
     const button=event.target.closest('[data-category]');
-    if(button){category=button.dataset.category;renderCategories();renderMenu();}
+    if(button){
+      category=button.dataset.category;
+      for(const tab of cats.children)tab.classList.toggle('active',tab===button);
+      button.scrollIntoView({block:'nearest',inline:'nearest'});
+      renderMenu();
+    }
   });
   grid.addEventListener('click',event=>{
     const button=event.target.closest('[data-add]');

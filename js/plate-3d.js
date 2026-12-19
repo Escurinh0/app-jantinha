@@ -1,11 +1,9 @@
 (function(){
   'use strict';
   const viewport=document.querySelector('#plateViewport');
-  const content=document.querySelector('#plateContent');
-  const toggle=document.querySelector('#plateToggle');
   const reset=document.querySelector('#plateReset');
   const labels=document.querySelector('#plateLabels');
-  if(!viewport||!content||!toggle||!reset||!labels)return;
+  if(!viewport||!reset||!labels)return;
 
   const normalize=value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const partWords=[['arroz','rice'],['tropeiro','beans'],['vinagrete','salad'],['mandioca','cassava']];
@@ -16,12 +14,11 @@
     if(outsidePreview(item))return null;
     const name=normalize(item.name),category=normalize(item.category),description=normalize(item.description),sector=normalize(item.sector);
     const identity=name+' '+category;
-    if(beverageWords.test(identity)||sector==='bebidas')return 'bebida';
+    if(beverageWords.test(identity+" "+description)||sector==='bebidas')return 'bebida';
     if(name.includes('jantinha'))return 'jantinha';
-    if(/espet/.test(identity))return 'espetinho';
+    if(name==='alcatra'||/espet/.test(identity))return 'espetinho';
     if(partWords.some(([word])=>name.includes(word)))return 'jantinha';
     if(category.includes('jantinha'))return 'jantinha';
-    if(beverageWords.test(description))return 'bebida';
     if(description.includes('jantinha')||partWords.some(([word])=>(category+' '+description).includes(word)))return 'jantinha';
     if(/espet|churras/.test(identity+' '+description)||sector==='churrasqueira')return 'espetinho';
     return null;
@@ -52,7 +49,7 @@
       tags.set(shortName,(tags.get(shortName)||0)+qty);
     }
     const pieces=new Map();
-    parts.forEach(part=>pieces.set(part,{kind:part,delay:pieces.size*65}));
+    parts.forEach(part=>pieces.set(part,{kind:part,delay:pieces.size*130}));
     const count=Math.min(5,skewers);
     for(let i=0;i<count;i++)pieces.set('skewer-'+i,{kind:'skewer',offset:i-(count-1)/2});
     if(drinks)pieces.set('can',{kind:'can'});
@@ -60,16 +57,16 @@
   }
 
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let reduced=motion.matches,visible=true,inView=true,collapsed=false;
+  let reduced=motion.matches,visible=true,inView=true;
   let yaw=0,pitch=0,velocity=0,drag=null,resetting=false,frameId=0,lastTime=0;
   let scene3d=null,current=summarize([]),fallback;
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-  const active=()=>visible&&inView&&!collapsed;
+  const active=()=>visible&&inView;
 
   function makeFallback(){
     const holder=document.createElement('div');
     holder.className='plate-fallback';
-    holder.innerHTML='<svg viewBox="100 32 440 236" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">'+
+    holder.innerHTML='<svg viewBox="106 12 428 274" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">'+
       '<defs>'+
       '<radialGradient id="p3-ceramic"><stop stop-color="#fff"/><stop offset=".67" stop-color="#f7f4eb"/><stop offset=".8" stop-color="#ddd8ce"/><stop offset=".86" stop-color="#fffdf5"/><stop offset=".97" stop-color="#e5ded1"/><stop offset="1" stop-color="#b6aaa0"/></radialGradient>'+
       '<radialGradient id="p3-shadow"><stop stop-color="#000" stop-opacity=".65"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'+
@@ -92,11 +89,12 @@
       '<g id="p3-can"><ellipse cy="59" rx="30" ry="8" fill="#000" opacity=".28"/><path d="M-25-48Q-29-41-29-35V43Q-29 52-23 55Q0 62 23 55Q29 52 29 43V-35Q29-41 25-48Z" fill="url(#p3-can-metal)"/>'+
       '<path d="M-29-31Q0-23 29-31V39Q0 49-29 39Z" fill="url(#p3-can-red)"/><path d="M-26 10Q0-8 26 4" fill="none" stroke="#f8bd71" stroke-width="3" opacity=".8"/>'+
       '<ellipse cy="-48" rx="25" ry="7" fill="url(#p3-can-metal)" stroke="#777" stroke-width="1.5"/><ellipse cy="-48" rx="15" ry="3.7" fill="none" stroke="#888"/><ellipse cx="4" cy="-48" rx="5" ry="2" fill="none" stroke="#666"/></g>'+
-      '</defs><ellipse class="plate-fallback-shadow" cx="320" cy="223" rx="151" ry="26" fill="url(#p3-shadow)"/>'+
+      '</defs><ellipse class="plate-fallback-shadow" cx="320" cy="184" rx="162" ry="88" fill="url(#p3-shadow)"/>'+
       '<g class="plate-fallback-plane" transform="translate(320 145) scale(1 .68)">'+
-      '<circle r="132" fill="url(#p3-ceramic)" stroke="#d7cec0" stroke-width="2"/><circle r="112" fill="none" stroke="#c6bbae" stroke-opacity=".55" stroke-width="1.5"/>'+
+      '<circle cy="10" r="131" fill="#918477"/><circle cy="6" r="132" fill="#cfc7b8"/><circle r="132" fill="url(#p3-ceramic)" stroke="#d7cec0" stroke-width="2"/><circle r="112" fill="none" stroke="#c6bbae" stroke-opacity=".55" stroke-width="1.5"/>'+
       '<g class="plate-fallback-rotation"></g></g><g class="plate-fallback-drink"></g></svg>';
     viewport.appendChild(holder);
+    holder.querySelector('svg').setAttribute('viewBox','165 12 310 274');
     return {holder,plane:holder.querySelector('.plate-fallback-plane'),rotation:holder.querySelector('.plate-fallback-rotation'),drink:holder.querySelector('.plate-fallback-drink'),shadow:holder.querySelector('.plate-fallback-shadow'),nodes:new Map()};
   }
   fallback=makeFallback();
@@ -108,15 +106,26 @@
   }
   function animateSvg(node,enter,delay=0){
     if(reduced||scene3d||!active()||typeof node.animate!=='function')return null;
-    return node.animate(enter?
-      [{opacity:0,transform:'translateY(-32px) scale(.9)'},{opacity:1,transform:'translateY(3px) scale(1.02)',offset:.75},{opacity:1,transform:'translateY(0) scale(1)'}]:
-      [{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(-18px) scale(.75)'}],
-      {duration:enter?480:220,delay,easing:'ease-out',fill:'both'});
+    const start=node.getScreenCTM();
+    const dx=viewport.getBoundingClientRect().right-start.e+20;
+    const inverse=start.inverse();
+    // Transform a screen-space arc back into the rotated SVG plane.
+    function step(x,y,scale,opacity,offset){
+      const tx=inverse.a*x+inverse.c*y,ty=inverse.b*x+inverse.d*y;
+      return {transform:'translate('+tx+'px,'+ty+'px) scale('+scale+')',opacity,offset};
+    }
+    const lift=viewport.clientHeight*.2;
+    return node.animate(enter?[
+      step(dx,-lift*.4,.75,0,0),step(dx*.48,-lift,.93,1,.4),
+      step(dx*.07,-lift*.3,1,1,.78),step(0,0,1,1,1)
+    ]:[step(0,0,1,1,0),step(12,-lift*.4,.2,0,1)],
+      {duration:enter?840:350,delay,easing:'ease-in-out',fill:'both'});
   }
   function updateFallback(spec){
     const shifted=spec.drinks>0,cx=shifted?270:320;
     fallback.plane.setAttribute('transform','translate('+cx+' 145) scale(1 '+(.68+pitch*.15)+')');
     fallback.shadow.setAttribute('cx',String(cx));
+    fallback.holder.querySelector('svg').setAttribute('viewBox',shifted?'106 12 428 274':'165 12 310 274');
     for(const [key,entry] of fallback.nodes){
       if(spec.pieces.has(key))continue;
       fallback.nodes.delete(key);
@@ -190,7 +199,7 @@
   viewport.addEventListener('pointermove',event=>{
     if(!drag||event.pointerId!==drag.id)return;
     const now=performance.now(),dx=event.clientX-drag.x,dy=event.clientY-drag.y;
-    yaw+=dx*.012;pitch=clamp(pitch+dy*.003,-.24,.24);
+    yaw+=dx*.012;pitch=clamp(pitch+dy*.003,-.052,.052);
     velocity=clamp(dx*.012/Math.max(.016,(now-drag.time)/1000),-5,5);
     drag.x=event.clientX;drag.y=event.clientY;drag.time=now;requestDraw();
   });
@@ -208,13 +217,6 @@
     else{yaw=((yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;resetting=true;}
     requestDraw();
   });
-  toggle.addEventListener('click',()=>{
-    collapsed=!collapsed;content.hidden=collapsed;
-    toggle.textContent=collapsed?'Ver 3D':'Ocultar 3D';
-    toggle.setAttribute('aria-expanded',String(!collapsed));
-    if(!collapsed&&scene3d)scene3d.resize();
-    suspend();
-  });
   document.addEventListener('visibilitychange',()=>{visible=!document.hidden;suspend();});
   visible=!document.hidden;
   if('IntersectionObserver'in window){
@@ -222,9 +224,9 @@
     observer.observe(viewport);
   }
   if('ResizeObserver'in window){
-    const observer=new ResizeObserver(()=>{if(scene3d&&!collapsed)scene3d.resize();requestDraw();});
+    const observer=new ResizeObserver(()=>{if(scene3d)scene3d.resize();requestDraw();});
     observer.observe(viewport);
-  }else window.addEventListener('resize',()=>{if(scene3d&&!collapsed)scene3d.resize();requestDraw();});
+  }else window.addEventListener('resize',()=>{if(scene3d)scene3d.resize();requestDraw();});
   if(motion.addEventListener)motion.addEventListener('change',event=>{
     reduced=event.matches;velocity=0;
     if(reduced&&resetting){yaw=0;pitch=0;resetting=false;}
@@ -270,15 +272,20 @@
     canvas.className='plate-canvas';canvas.setAttribute('aria-hidden','true');
     const scene=new THREE.Scene(),root=new THREE.Group();
     scene.add(root);
-    const camera=new THREE.OrthographicCamera(-4,4,3,-3,.1,60);
-    camera.position.set(0,8.1,10);camera.lookAt(0,0,0);
-    scene.add(new THREE.HemisphereLight(0xffead0,0x6d5845,2.05));
-    const key=new THREE.DirectionalLight(0xffe4bc,3.2);
-    key.position.set(-3.5,7,4);key.castShadow=true;
+    const camera=new THREE.PerspectiveCamera(38,1,.2,40);
+    const sky=new THREE.HemisphereLight(0xfff6ea,0x837366,1.04);
+    const key=new THREE.DirectionalLight(0xffeed6,2.65);
+    key.position.set(-5,5,-2);key.castShadow=true;
     key.shadow.mapSize.set(1024,1024);
-    key.shadow.camera.left=-7;key.shadow.camera.right=7;key.shadow.camera.top=7;key.shadow.camera.bottom=-7;
-    key.shadow.normalBias=.025;key.shadow.bias=-.0002;scene.add(key);
-    const fill=new THREE.DirectionalLight(0xfff4dd,1.3);fill.position.set(4,4,-4);scene.add(fill);
+    Object.assign(key.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:.5,far:16});
+    key.shadow.camera.updateProjectionMatrix();
+    key.shadow.normalBias=.015;key.shadow.bias=-.00015;
+    const fill=new THREE.DirectionalLight(0xe2efff,1.1);
+    fill.position.set(2,1,5);
+    scene.add(sky,key,fill);
+    const table=new THREE.Mesh(new THREE.PlaneGeometry(24,24),
+      new THREE.ShadowMaterial({opacity:.13,depthWrite:false}));
+    table.rotation.x=-Math.PI/2;table.position.y=-.012;table.receiveShadow=true;scene.add(table);
     let seed=1741;
     function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
     function texture(size,paint){
@@ -291,16 +298,28 @@
       g.addColorStop(0,'rgba(0,0,0,.65)');g.addColorStop(.7,'rgba(0,0,0,.4)');g.addColorStop(1,'rgba(0,0,0,0)');
       ctx.fillStyle=g;ctx.fillRect(0,0,n,n);
     });
-    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(6.1,6.1),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));
-    shadow.rotation.x=-Math.PI/2;shadow.position.y=-.045;root.add(shadow);
+    const shadow=new THREE.Mesh(new THREE.PlaneGeometry(6.45,6.45),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));
+    shadow.material.toneMapped=false;shadow.rotation.x=-Math.PI/2;shadow.position.y=-.005;root.add(shadow);
     function mesh(geometry,material,parent){
       const m=new THREE.Mesh(geometry,material);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
     }
-    const ceramic=new THREE.MeshPhysicalMaterial({color:0xfffcf2,roughness:.23,metalness:0,clearcoat:.7,clearcoatRoughness:.25,side:THREE.DoubleSide});
-    const profile=[[0,.015],[1.55,.015],[1.78,.035],[2.1,.09],[2.4,.17],[2.51,.21],[2.53,.25],[2.49,.285],[2.37,.28],[2.12,.23],[1.85,.16],[1.6,.12],[0,.12]];
-    mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),96),ceramic,root);
-    const rim=mesh(new THREE.TorusGeometry(2.31,.012,8,96),new THREE.MeshStandardMaterial({color:0xe1d4bc,roughness:.35}),root);
-    rim.rotation.x=Math.PI/2;rim.position.y=.263;
+    const ceramic=new THREE.MeshPhysicalMaterial({color:0xf2ede4,roughness:.25,clearcoat:.5,clearcoatRoughness:.22,vertexColors:true});
+    function glaze(geometry){
+      // Occlusion at the foot and in the concave transition, with no extra overlapping rings.
+      geometry.computeBoundingBox();
+      const pos=geometry.attributes.position,colors=[],bounds=geometry.boundingBox.max;
+      for(let i=0;i<pos.count;i++){
+        const radius=Math.hypot(pos.getX(i),pos.getZ(i))/bounds.x;
+        const y=pos.getY(i)/bounds.y;
+        const shade=y<.48 ? .46 : 1-.40*Math.exp(-(((radius-.7)/.105)**2));
+        colors.push(shade,shade,shade);
+      }
+      geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      return geometry;
+    }
+    const profile=[[0,.04],[1.34,.04],[1.36,0],[1.49,0],[1.52,.055],[1.8,.09],[2.36,.29],[2.48,.36],[2.52,.41],[2.51,.46],[2.46,.49],[2.22,.49],[2.13,.47],[1.7,.31],[1.44,.274],[0,.274]];
+    const dish=new THREE.Group();root.add(dish);
+    mesh(glaze(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),128)),ceramic,dish);
     const standard=(color,roughness=.75)=>new THREE.MeshStandardMaterial({color,roughness});
     const sphere=new THREE.SphereGeometry(1,12,8),grainGeo=new THREE.SphereGeometry(1,7,5);
     function ellipsoid(parent,mat,x,y,z,sx,sy,sz){
@@ -324,6 +343,16 @@
     const riceBase=standard(0xe4d8b8),beanBase=standard(0x70452b);
     const whiteGrain=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.82});
     const beanMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.55});
+    const speckles=texture(64,(ctx,n)=>{
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,n,n);
+      for(let i=0;i<500;i++){
+        ctx.fillStyle=pick(['#ded7c8','#f6f1df','#e8e4da']);
+        ctx.fillRect(rnd()*n,rnd()*n,1+rnd()*2,1);
+      }
+    });
+    for(const material of [whiteGrain,beanMat,beanBase,riceBase]){
+      material.map=speckles;material.bumpMap=speckles;material.bumpScale=.003;
+    }
     function makeRice(g){
       ellipsoid(g,riceBase,0,.12,0,.72,.27,.58);
       scatter(g,grainGeo,whiteGrain,260,()=>({p:moundPoint(.69,.56,.13,.26),s:[.075,.028,.03],r:[(rnd()-.5)*.5,rnd()*Math.PI,(rnd()-.5)*.6],c:pick([0xfff7df,0xf4e9cc,0xfff9ea,0xece1c6])}));
@@ -340,6 +369,7 @@
       });
     }
     const cassavaMat=standard(0xf1ce6c,.69),goldMat=standard(0xc28b37);
+    cassavaMat.map=speckles;cassavaMat.bumpMap=speckles;cassavaMat.bumpScale=.006;
     function makeCassava(g){
       const profile=[[0,-.39],[.14,-.39],[.19,-.34],[.2,.31],[.16,.39],[0,.39]];
       const geo=new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),16);
@@ -380,8 +410,17 @@
       for(let y of [42,188]){ctx.beginPath();ctx.moveTo(0,y);ctx.bezierCurveTo(70,y-25,180,y+22,n,y-8);ctx.stroke();}
       ctx.globalAlpha=1;
     });
-    const metal=new THREE.MeshStandardMaterial({color:0xc8c9c5,metalness:.72,roughness:.3});
-    const redCan=new THREE.MeshStandardMaterial({map:canLabel,metalness:.25,roughness:.3});
+    const metal=new THREE.MeshStandardMaterial({color:0xeeeeed,metalness:.48,roughness:.29});
+    const redCan=new THREE.MeshPhysicalMaterial({map:canLabel,metalness:.15,roughness:.25,clearcoat:.6});
+    function wrapLabel(geometry){
+      const pos=geometry.attributes.position,uv=[];
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),z=pos.getZ(i),radius=Math.hypot(x,z);
+        uv.push(.5+Math.atan2(x,z)/(2*Math.PI),(pos.getY(i)-.03)/.25);
+        geometry.attributes.normal.setXYZ(i,x/radius,0,z/radius);
+      }
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    }
     function makeCan(g){
       const profile=[[0,.015],[.27,.015],[.33,.07],[.37,.19],[.37,1.24],[.32,1.36],[.31,1.4],[0,1.4]];
       mesh(new THREE.LatheGeometry(profile.map(([x,y])=>new THREE.Vector2(x,y)),40),metal,g);
@@ -390,35 +429,74 @@
       const tab=mesh(new THREE.TorusGeometry(.105,.022,8,24),metal,g);tab.rotation.x=Math.PI/2;tab.scale.x=.7;tab.position.set(.035,1.425,0);
     }
     const builders={rice:makeRice,beans:makeBeans,salad:makeSalad,cassava:makeCassava,can:makeCan};
-    const skewer=new THREE.Group();
-    makeSkewer(skewer);
-    // At most four sides, five identical skewers and one can. Reuse their GPU buffers.
-    const models=new Map(),records=new Map();
+    const templates=new Map(),models=new Map(),records=new Map();
+    const skewer=new THREE.Group();makeSkewer(skewer);
+    const widths={plate:5.04,skewer:3.7,can:.91};
+    function normalizeModel(kind,model){
+      const box=new THREE.Box3().setFromObject(model);
+      const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+      if(![size.x,size.y,size.z].every(v=>Number.isFinite(v)&&v>0))throw Error('Modelo sem volume');
+      const factor=widths[kind]/size.x;
+      model.scale.setScalar(factor);
+      model.position.set(-center.x,-box.min.y,-center.z).multiplyScalar(factor);
+      model.traverse(obj=>{
+        if(!obj.isMesh)return;
+        obj.castShadow=obj.receiveShadow=true;
+        if(!obj.geometry.attributes.normal)obj.geometry.computeVertexNormals();
+        const name=obj.material.name;
+        if(kind==='plate'){glaze(obj.geometry);obj.material=ceramic;}
+        if(kind==='skewer')obj.material=name==='Wood'?wood:meatMat;
+        if(kind==='can'){
+          if(name==='Label')wrapLabel(obj.geometry);
+          obj.material=name==='Label'?redCan:metal;
+        }
+      });
+      return model;
+    }
+    function populate(holder,kind){
+      holder.clear();
+      if(templates.has(kind))holder.add(templates.get(kind).clone());
+      else if(kind==='skewer')holder.add(skewer.clone());
+      else builders[kind](holder);
+    }
+    // Render immediately with local geometry while each optional model loads.
+    async function loadModels(){
+      const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+      const loader=new GLTFLoader();
+      await Promise.allSettled(Object.keys(widths).map(async kind=>{
+        const gltf=await loader.loadAsync('./assets/models/'+kind+'.glb');
+        if(!canvas.isConnected)return;
+        const model=normalizeModel(kind,gltf.scene);
+        templates.set(kind,model);
+        if(kind==='plate')populate(dish,kind);
+        else for(const holder of models.values())if(holder.userData.kind===kind)populate(holder,kind);
+        requestDraw();
+      }));
+    }
     function modelFor(id,kind){
       if(!models.has(id)){
-        const model=kind==='skewer'?skewer.clone():new THREE.Group();
-        if(kind!=='skewer')builders[kind](model);
-        models.set(id,model);
+        const holder=new THREE.Group();
+        holder.userData.kind=kind;populate(holder,kind);models.set(id,holder);
       }
       return models.get(id);
     }
-    let lastSpec=summarize([]),height=5;
+    const places={rice:[-.84,.288,-.83],beans:[.84,.288,-.83],salad:[-.84,.295,.83],cassava:[.84,.295,.83],can:[3.22,0,.24]};
     function pose(piece,spec){
-      const y=spec.hasFood ? .52 : .14;
-      const places={rice:[-.84,.15,-.83],beans:[.84,.15,-.83],salad:[-.84,.15,.83],cassava:[.84,.15,.83],can:[3.16,.02,-.12]};
-      if(piece.kind==='skewer')return {p:[-.10*piece.offset,y,.55*piece.offset],r:-.18};
-      return {p:places[piece.kind],r:0};
+      if(piece.kind==='skewer')return {p:[-.096*piece.offset,spec.hasFood ? .66 : .29,.615*piece.offset],r:-.16};
+      return {p:places[piece.kind].slice(),r:0};
     }
+    let width=0,height=0,distance=0;
     function resize(){
-      const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight),aspect=w/h;
-      height=Math.max(4.5,(lastSpec.drinks?6.65:5.6)/aspect);
-      camera.left=-height*aspect/2;camera.right=height*aspect/2;camera.top=height/2;camera.bottom=-height/2;
+      const w=viewport.clientWidth,h=viewport.clientHeight;
+      if(!w||!h||(width===w&&height===h))return;
+      width=w;height=h;camera.aspect=w/h;
       camera.updateProjectionMatrix();renderer.setSize(w,h,false);
     }
+    const projected=new THREE.Vector3();
+    const halfFov=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
     function update(spec){
-      lastSpec=spec;
       for(const [id,record] of records){
-        if(!spec.pieces.has(id)&&!record.leaving){record.leaving=true;record.started=performance.now();}
+        if(!spec.pieces.has(id)&&!record.leaving){record.leaving=true;record.started=performance.now();record.exitScale=record.object.scale.x;record.exitY=record.object.position.y;}
       }
       for(const [id,piece] of spec.pieces){
         const target=pose(piece,spec),existing=records.get(id);
@@ -430,49 +508,68 @@
         const object=modelFor(id,piece.kind);
         // Keep the can beside the rim while the customer rotates the plate.
         (piece.kind==='can'?scene:root).add(object);
-        object.position.set(target.p[0],target.p[1]+(reduced?0:1.1),target.p[2]);object.rotation.y=target.r;
+        object.position.set(...target.p);object.rotation.y=target.r;
         object.scale.setScalar(reduced?1:.84);
-        records.set(id,{object,target,started:performance.now()+(piece.delay||0),leaving:false});
+        records.set(id,{object,target,base:object.position.clone(),started:performance.now()+(piece.delay||0),leaving:false});
       }
       resize();
     }
     function render(angle,tilt,dt,now){
       let moving=false;
-      root.rotation.y=angle;root.rotation.x=tilt;
-      const targetX=lastSpec.drinks ? -.5 : 0;
-      root.position.x+=(targetX-root.position.x)*(reduced?1:1-Math.exp(-10*dt));
-      if(Math.abs(targetX-root.position.x)>.002)moving=true;
+      root.rotation.y=angle;
+      const hasCan=records.has('can'),focusX=hasCan?-.54:0;
+      const factor=reduced?1:1-Math.exp(-10*dt);
+      root.position.x+=(focusX-root.position.x)*factor;
+      const fit=Math.max(7.45,(hasCan?7.68:5.96)/(2*halfFov*camera.aspect));
+      distance=distance?distance+(fit-distance)*factor:fit;
+      if(Math.abs(focusX-root.position.x)+Math.abs(fit-distance)>.001)moving=true;
+      const elevation=THREE.MathUtils.degToRad(39)+tilt;
+      camera.position.set(0,.09+distance*Math.sin(elevation),distance*Math.cos(elevation));
+      camera.lookAt(0,.09,0);
+      camera.updateMatrixWorld();
+      root.updateMatrixWorld();
       for(const [id,record] of records){
-        const {object,target}=record,elapsed=Math.max(0,now-record.started);
-        object.visible=reduced||now>=record.started;
-        if(id==='can')target.p[0]=3.16+root.position.x;
+        const {object,target,base}=record,elapsed=Math.max(0,now-record.started);
         if(record.leaving){
-          const t=reduced?1:Math.min(1,elapsed/240);
-          object.scale.setScalar(Math.max(.001,1-t));object.position.y=target.p[1]+t*.35;
+          const t=reduced?1:Math.min(1,elapsed/350);
+          object.scale.setScalar(record.exitScale*(1-t*t));
+          object.position.y=record.exitY+t*.24;
           if(t>=1){object.removeFromParent();records.delete(id);}
-          else moving=true;
+          moving=true;
           continue;
         }
-        const t=reduced?1:Math.min(1,elapsed/480);
-        const drop=Math.min(1,t/.7),bounce=Math.sin(Math.PI*(t-.7)/.3);
-        const lift=t<.7 ? 1.1*(1-drop*drop) : .075*bounce;
-        const factor=reduced?1:1-Math.exp(-12*dt);
-        object.position.x+=(target.p[0]-object.position.x)*factor;
-        object.position.z+=(target.p[2]-object.position.z)*factor;
-        object.position.y=target.p[1]+lift;object.rotation.y=target.r;
-        object.scale.setScalar(.84+.16*drop);
-        if(t<1||Math.abs(object.position.x-target.p[0])+Math.abs(object.position.z-target.p[2])>.005)moving=true;
+        object.visible=reduced||now>=record.started;
+        const t=reduced?1:Math.min(1,elapsed/840);
+        const approach=(1-t)**3;
+        if(id==='can')target.p[0]=3.22+root.position.x;
+        projected.set(...target.p);
+        base.lerp(projected,factor);
+        if(t<1||base.distanceTo(projected)>.002)moving=true;
+        object.position.copy(base);
+        if(t<1){
+          // Project the landing point into camera space so rotation never reverses entry.
+          projected.copy(base).applyMatrix4(object.parent.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+          const offset=(-projected.z*halfFov*camera.aspect-projected.x+.6)*approach;
+          const rotation=id==='can'?0:angle;
+          object.position.x+=Math.cos(rotation)*offset;
+          object.position.z+=Math.sin(rotation)*offset;
+          object.position.y+=.55*approach+Math.sin(t*Math.PI)*(1-t)*1.6;
+        }
+        object.rotation.y=target.r;
+        object.rotation.z=id.startsWith('skewer') ? .22*approach : 0;
+        object.scale.setScalar(1-.24*approach);
       }
       renderer.render(scene,camera);return moving;
     }
     update(current);
     viewport.appendChild(canvas);fallback.holder.hidden=true;
+    loadModels().catch(()=>{});
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault();useFallback();
     });
     return {resize,update,render};
   }
-  import('https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js')
+  import('three')
     .then(THREE=>{
       try{scene3d=createScene(THREE);requestDraw();}
       catch(error){fallback.holder.hidden=false;requestDraw();}
