@@ -1,12 +1,13 @@
-const CACHE = 'jantinha-quintal-v16-webpush-cors';
+const CACHE = 'jantinha-quintal-v17-logo3';
 const CORE = [
   './', './index.html', './garcom.html', './cozinha.html', './admin.html',
   './manifest.json', './manifest-admin.json', './manifest-garcom.json', './manifest-cozinha.json',
   './css/theme.css', './js/store.js', './js/app.js', './js/customer.js', './js/waiter.js',
   './js/kitchen.js', './js/admin.js', './js/auth-gate.js', './js/install-app.js',
-  './js/register-sw.js', './js/supabase-config.js', './js/notifications.js', './assets/logo.jpg',
-  './assets/icon-192.png?v=logo2', './assets/icon-512.png?v=logo2',
-  './assets/icon-maskable-512.png?v=logo2', './assets/apple-touch-icon.png?v=logo2'
+  './js/register-sw.js', './js/supabase-config.js', './js/notifications.js',
+  './assets/logo-round.png?v=logo3',
+  './assets/icon-192.png?v=logo3', './assets/icon-512.png?v=logo3',
+  './assets/icon-maskable-512.png?v=logo3', './assets/apple-touch-icon.png?v=logo3', './assets/logo.jpg'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(Promise.all([caches.open(CACHE).then(cache => cache.addAll(CORE)), self.skipWaiting()]));
@@ -38,7 +39,7 @@ self.addEventListener('push', event => {
   catch(error){destination=new URL('./cozinha.html',scope).href;}
   const options={
     body:String(payload.body||payload.message||'Há um novo aviso da equipe.'),
-    icon:payload.icon||'./assets/icon-192.png?v=logo2',badge:payload.badge||'./assets/icon-192.png?v=logo2',
+    icon:payload.icon||'./assets/icon-192.png?v=logo3',badge:payload.badge||'./assets/icon-192.png?v=logo3',
     vibrate:[200,100,200],tag:String(payload.tag||`jantinha-push-${Date.now()}`),renotify:true,
     data:{url:destination}
   };

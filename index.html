@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#15130f"><title>Cardápio | Jantinha do Quintal</title><link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=logo2"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=logo2"><link rel="stylesheet" href="css/theme.css"></head>
-<body><header class="topbar"><div class="brand"><img data-logo src="assets/logo.jpg" alt=""><span data-place>Jantinha do Quintal</span></div></header>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#15130f"><title>Cardápio | Jantinha do Quintal</title><link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" href="./assets/icon-192.png?v=logo3"><link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=logo3"><link rel="stylesheet" href="css/theme.css"></head>
+<body><header class="topbar"><div class="brand"><img data-logo src="./assets/logo-round.png?v=logo3" alt=""><span data-place>Jantinha do Quintal</span></div></header>
 <main class="page"><section class="hero"><p class="eyebrow">FEITO NA BRASA, COM CARINHO</p><h1>O que vai pedir<br>hoje?</h1><p>Escolha seus favoritos e a gente prepara.</p></section>
 <section class="table-picker card" id="tablePicker" hidden><p id="tableIndicator" class="muted" role="status" aria-live="polite"></p></section>
 <nav id="categories" class="category-tabs" aria-label="Categorias"></nav><section id="menuGrid" class="menu-grid"></section>
@@ -9,3 +9,4 @@
 <script src="js/supabase-config.js"></script><script src="js/store.js"></script><script src="js/register-sw.js"></script><script>
 (function(){const feedback=document.querySelector('#orderFeedback');function load(src){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.onload=resolve;script.onerror=()=>reject(new Error(`Falha ao carregar ${src}.`));document.body.appendChild(script)})}JantinhaStore.ready.then(()=>load('js/app.js')).then(()=>load('js/customer.js')).catch(error=>{feedback.textContent=`Não foi possível carregar o cardápio: ${error.message}`;feedback.style.color='var(--red)'})})();
 </script></body></html>
+
